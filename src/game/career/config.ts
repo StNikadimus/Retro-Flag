@@ -164,9 +164,9 @@ export const CAREER_CONFIG = {
   /** The scripted story event shown after the tutorial: last season's final table, before your team joined. */
   introLeague: {
     season: 'Last season',
-    champion: 'Velenje Black Miers',
+    champion: 'Velenje Black Miners',
     /** Other league teams. Team Library teams are added from the player pool file. */
-    teams: ['Velenje Black Miers', 'Celje Storm', 'Kranj Falcons', 'Koper Mariners', 'Maribor Wolves'],
+    teams: ['Velenje Black Miners', 'Celje Storm', 'Kranj Falcons', 'Koper Mariners', 'Maribor Wolves'],
     games: 10,
     seed: 2026,
   },

@@ -79,3 +79,21 @@ describe('save slots', () => {
     expect(loadSlot(2).career?.teamName).toBe('Legacy');
   });
 });
+
+describe('team name typo fix', () => {
+  it('renames the misspelled league team in old saves and merges the duplicate row', async () => {
+    const { fixTeamNames } = await import('../src/game/career/save');
+    const c = {
+      league: { season: 'x', champion: 'Velenje Black Miers', table: [
+        { team: 'Velenje Black Miers', w: 9, l: 1, pf: 1, pa: 0 },
+        { team: 'Celje Storm', w: 5, l: 5, pf: 1, pa: 0 },
+        { team: 'Velenje Black Miners', w: 3, l: 7, pf: 1, pa: 0 },
+      ] },
+      matches: [{ opponent: 'Velenje Black Miers' }, { opponent: 'Celje Storm' }],
+    } as never;
+    const out = fixTeamNames(c) as unknown as { league: { champion: string; table: { team: string; w: number }[] }; matches: { opponent: string }[] };
+    expect(out.league.champion).toBe('Velenje Black Miners');
+    expect(out.league.table.map((r) => `${r.team}:${r.w}`)).toEqual(['Velenje Black Miners:9', 'Celje Storm:5']);
+    expect(out.matches.map((m) => m.opponent)).toEqual(['Velenje Black Miners', 'Celje Storm']);
+  });
+});

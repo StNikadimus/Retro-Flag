@@ -15,12 +15,28 @@ function valid(c: unknown): c is Career {
   return !!x && x.format === 'retro-flag-career' && x.version === 1 && Array.isArray(x.roster) && typeof x.progress === 'object';
 }
 
+/** Team names the game once spelled wrong, and the right spelling. */
+const RENAMED: Record<string, string> = { 'Velenje Black Miers': 'Velenje Black Miners' };
+
+/** Fixes old team-name typos in a loaded save (league table, champion, match history). Nothing else changes. */
+export function fixTeamNames(c: Career): Career {
+  const fix = (n: string) => RENAMED[n] ?? n;
+  if (c.league) {
+    const seen = new Set<string>();
+    c.league.champion = fix(c.league.champion);
+    // The misspelled team and the library team were two rows: keep the first (higher) one.
+    c.league.table = c.league.table.map((r) => ({ ...r, team: fix(r.team) })).filter((r) => !seen.has(r.team) && !!seen.add(r.team));
+  }
+  for (const m of c.matches ?? []) m.opponent = fix(m.opponent);
+  return c;
+}
+
 function read(key: string): Career | null {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
     const c = JSON.parse(raw);
-    return valid(c) ? c : null;
+    return valid(c) ? fixTeamNames(c) : null;
   } catch {
     return null;
   }
