@@ -11,10 +11,11 @@ export interface ThrowPlan {
  * Plans a throw from `from` (release point) so the ball comes down to catch height at `target`.
  * Longer throws are thrown harder and with more arc.
  */
-export function planThrow(from: Vec3, target: Vec2): ThrowPlan {
+/** `speedFactor` comes from the QB's throw power (1 = the base ball speed). */
+export function planThrow(from: Vec3, target: Vec2, speedFactor = 1): ThrowPlan {
   const p = TUNING.pass;
   const d = Math.max(dist(from, target), 0.5);
-  const hSpeed = lerp(p.minSpeed, p.maxSpeed, clamp(d / p.maxDistance, 0, 1));
+  const hSpeed = lerp(p.minSpeed, p.maxSpeed, clamp(d / p.maxDistance, 0, 1)) * speedFactor;
   const t = Math.max(d / hSpeed, 0.25);
   const vz = (p.catchHeight - from.z + 0.5 * p.gravity * t * t) / t;
   return {

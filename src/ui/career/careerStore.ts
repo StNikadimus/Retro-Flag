@@ -197,7 +197,18 @@ class CareerStore {
     };
     const rec = ['X', 'Y', 'Z', 'C'];
     const avg = (k: Parameters<typeof attrValue>[2]) => rec.reduce((a, r) => a + val(r, k), 0) / rec.length;
-    const personnel: Personnel = { speed: avg('speed'), catching: avg('catching'), agility: avg('agility'), accuracy: val('QB', 'throwing'), power: val('QB', 'throwPower') };
+    const all = ['QB', ...rec];
+    const team = (k: Parameters<typeof attrValue>[2]) => all.reduce((a, r) => a + val(r, k), 0) / all.length;
+    const personnel: Personnel = {
+      speed: avg('speed'),
+      catching: avg('catching'),
+      agility: avg('agility'),
+      accuracy: val('QB', 'throwing'),
+      power: val('QB', 'throwPower'),
+      pulling: team('flagPulling'),
+      awareness: team('awareness'),
+      defSpeed: team('speed'),
+    };
     return new MatchCoaching(slot('OC'), slot('DC'), careerChemistry(c, lib), away, personnel);
   }
 

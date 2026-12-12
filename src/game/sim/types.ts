@@ -33,6 +33,8 @@ export interface Attributes {
   stamina?: number;
   /** How well a dip protects the flags. */
   dipSkill?: number;
+  /** Tiredness carried in from earlier plays, 0..1 (already applied to speed and agility). */
+  fatigue?: number;
 }
 
 export interface RouteInstance {
@@ -50,6 +52,8 @@ export type Assignment =
 
 export interface Player {
   id: number;
+  /** Yards run this play (for fatigue). */
+  distRun?: number;
   team: TeamSide;
   role: Role;
   number: number;

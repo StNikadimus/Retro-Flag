@@ -1,3 +1,4 @@
+import { ATTRIBUTE_EFFECTS } from '../../config/attributes';
 import type { CpuDriveDefense, CpuPlayAdjust, DriveSummary } from '../../sim/Match';
 import { Rng } from '../../sim/rng';
 import type { DefenseCallName } from '../../sim/types';
@@ -35,6 +36,10 @@ export interface Personnel {
   agility: number;
   accuracy: number;
   power: number;
+  /** Lineup averages on defense (simulated CPU drives); missing = 0.5, no effect. */
+  pulling?: number;
+  awareness?: number;
+  defSpeed?: number;
 }
 
 export interface CoachSlot {
@@ -92,7 +97,8 @@ function situationFit(depth: 'short' | 'medium' | 'deep', ctx: PlayContext): num
 
 function personnelFit(name: string, p: Personnel): number {
   const prof = PLAY_PROFILES[name];
-  const base = prof.depth === 'deep' ? (p.speed + p.power) / 2 : prof.depth === 'short' ? (p.catching + p.accuracy) / 2 : (p.speed + p.catching + p.accuracy) / 3;
+  // Deep shots need fast receivers, a strong arm and a QB accurate enough to hit them; shaky QBs get safer calls.
+  const base = prof.depth === 'deep' ? p.speed * 0.4 + p.power * 0.3 + p.accuracy * 0.3 : prof.depth === 'short' ? (p.catching + p.accuracy) / 2 : (p.speed + p.catching + p.accuracy) / 3;
   return base + prof.yac * (p.agility - 0.5) * 0.5;
 }
 
@@ -281,6 +287,19 @@ export class MatchCoaching implements CpuDriveDefense {
   }
 
   play(ctx: { down: number; toGo: number; toGoal: number; clock: number }): CpuPlayAdjust {
+    return this.withDefenders(this.coachedPlay(ctx));
+  }
+
+  /** Your players' defensive ratings on top of the DC's call. */
+  private withDefenders(a: CpuPlayAdjust): CpuPlayAdjust {
+    const k = ATTRIBUTE_EFFECTS.cpuDriveDefense;
+    const pull = (this.personnel.pulling ?? 0.5) - 0.5;
+    const aw = (this.personnel.awareness ?? 0.5) - 0.5;
+    const sp = (this.personnel.defSpeed ?? 0.5) - 0.5;
+    return { ...a, stop: a.stop + pull * k.stopPerPulling + aw * k.stopPerAwareness, int: a.int + aw * k.intPerAwareness, gain: a.gain * (1 - sp * k.gainPerSpeed) };
+  }
+
+  private coachedPlay(ctx: { down: number; toGo: number; toGoal: number; clock: number }): CpuPlayAdjust {
     const concept = this.cpuConcept(ctx);
     if (!this.dc) {
       this.seenConcepts[concept]++;

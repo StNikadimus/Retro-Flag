@@ -1,3 +1,4 @@
+import { ATTRIBUTE_EFFECTS, attrFactor, attrValue } from '../config/attributes';
 import { add, clamp, dist, lerp, scale, vec } from '../sim/math';
 import type { Player } from '../sim/types';
 import type { Simulation } from '../sim/Simulation';
@@ -22,10 +23,10 @@ export function runCoverage(sim: Simulation, p: Player, dt: number): void {
     const r = sim.byId(a.targetId);
     if (!r) return;
     // React to the receiver with a delay (lagged position), keep a shrinking cushion.
-    const tau = sim.t.ai.manReactionTau * (1.4 - p.attrs.awareness);
+    const tau = sim.t.ai.manReactionTau * attrValue(p.attrs.awareness, ATTRIBUTE_EFFECTS.manLag, 0.9);
     const k = 1 - Math.exp(-dt / tau);
     p.lagPos = add(p.lagPos, scale({ x: r.pos.x - p.lagPos.x, y: r.pos.y - p.lagPos.y }, k));
-    const cushion = lerp(sim.t.ai.manCushionStart, sim.t.ai.manCushionMin, clamp(sim.time / 2.5, 0, 1));
+    const cushion = lerp(sim.t.ai.manCushionStart, sim.t.ai.manCushionMin, clamp(sim.time / 2.5, 0, 1)) * attrFactor(p.attrs.awareness, ATTRIBUTE_EFFECTS.manCushion);
     const inside = p.lagPos.y < sim.field.width / 2 ? 0.5 : -0.5;
     const target = vec(p.lagPos.x + dOff * cushion, p.lagPos.y + inside);
     sim.drive(p, seek(p.pos, target, speed, 5), speed, dt);
@@ -108,10 +109,14 @@ export function runDefenseInFlight(sim: Simulation, p: Player, dt: number): void
 }
 
 /** Chase the ball carrier using an intercept angle, then go for the flag. */
+const lerpVec = (a: { x: number; y: number }, b: { x: number; y: number }, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+
 export function runPursuit(sim: Simulation, p: Player, carrier: Player, dt: number): void {
   const speed = p.attrs.speed * sim.t.player.pursuitSpeedFactor;
   const close = dist(p.pos, carrier.pos) < 2.5;
-  const aim = close ? carrier.pos : interceptPoint(p.pos, speed, carrier.pos, carrier.vel);
+  // Awareness: smart pursuers take a good angle, others chase where the carrier is.
+  const lead = attrValue(p.attrs.awareness, ATTRIBUTE_EFFECTS.pursuitLead, 1);
+  const aim = close ? carrier.pos : lerpVec(carrier.pos, interceptPoint(p.pos, speed, carrier.pos, carrier.vel), lead);
   const pursuers = sim.teammatesOf(p).filter((m) => m !== carrier);
   const desired = add(seek(p.pos, aim, speed, 10), scale(separation(p, pursuers, 1.6), 2));
   sim.drive(p, desired, speed, dt);

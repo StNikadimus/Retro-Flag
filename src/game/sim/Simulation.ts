@@ -1,3 +1,4 @@
+import { ATTRIBUTE_EFFECTS, attrFactor, attrValue } from '../config/attributes';
 import type { RulesConfig } from '../config/rules';
 import { TUNING } from '../config/tuning';
 import { runAiCarrier, runEscort, runOffenseInFlight, runRoute } from '../ai/offenseAI';
@@ -5,7 +6,7 @@ import { runCoverage, runDefenseInFlight, runPursuit } from '../ai/defenseAI';
 import { seek } from '../ai/steering';
 import { planThrow, sampleTrajectory, stepBall } from './ballPhysics';
 import { Field } from './field';
-import { add, approach, approachVec, clamp, clampLen, dist, lerp, norm, scale, sub, vec, type Vec2, type Vec3 } from './math';
+import { add, approach, approachVec, clamp, clampLen, dist, len, lerp, norm, scale, sub, vec, type Vec2, type Vec3 } from './math';
 import {
   DEFENSE_CALLS,
   OFFENSE_FORMATION,
@@ -16,6 +17,8 @@ import {
 import { Rng } from './rng';
 import { AWAY_DEFENSE, HOME_OFFENSE, type RosterEntry } from './teams';
 import type {
+  Attributes,
+  DefenseCallName,
   Ball,
   DefenseRole,
   OffenseRole,
@@ -35,7 +38,7 @@ export interface SimRosters {
 }
 
 /** Scales by an optional 0..1 attribute: `lo` at 0, `hi` at 1, exactly 1 when the attribute is missing. */
-const attrFactor = (v: number | undefined, lo: number, hi: number): number => (v === undefined ? 1 : lo + (hi - lo) * clamp(v, 0, 1));
+const E = ATTRIBUTE_EFFECTS;
 
 export type PlayPhase = 'presnap' | 'live' | 'dead';
 
@@ -146,7 +149,7 @@ export class Simulation {
       this.players.push(make(off, e, vec(L - d * back, y), this.rng.range(1.5, 3)));
     }
     const call = DEFENSE_CALLS[this.setup.defenseCall];
-    for (const e of this.rosters.defense ?? AWAY_DEFENSE) {
+    for (const e of this.matchCoverage(this.rosters.defense ?? AWAY_DEFENSE, this.rosters.offense ?? HOME_OFFENSE, call)) {
       const a = call.players.find((p) => p.role === e.role)!;
       const x = clamp(L + d * a.spot[0], 0.5, this.field.length - 0.5);
       // Defenders spawn on the side of the field they defend and walk into position.
@@ -171,6 +174,23 @@ export class Simulation {
     }
     const center = this.roleOf(off, 'C')!;
     this.ball.holderId = center.id;
+  }
+
+  /**
+   * Man coverage uses the defenders' strengths: the best cover men (speed and
+   * awareness) take the most dangerous receivers (speed and hands). Only for
+   * rated rosters (career); the built-in teams line up exactly as before.
+   */
+  private matchCoverage(defense: RosterEntry<DefenseRole>[], offense: RosterEntry<OffenseRole>[], call: (typeof DEFENSE_CALLS)[DefenseCallName]): RosterEntry<DefenseRole>[] {
+    if (defense.some((e) => e.attrs.agility === undefined)) return defense;
+    const manRoles = call.players.filter((p) => p.man).map((p) => ({ role: p.role, target: offense.find((o) => o.role === p.man) }));
+    if (manRoles.length < 2 || manRoles.some((m) => !m.target)) return defense;
+    const threat = (a: Attributes) => a.speed / 8 + a.catching * 0.5;
+    const cover = (a: Attributes) => a.speed / 8 + a.awareness * 0.5;
+    const roles = [...manRoles].sort((x, y) => threat(y.target!.attrs) - threat(x.target!.attrs)).map((m) => m.role);
+    const men = defense.filter((e) => manRoles.some((m) => m.role === e.role)).sort((x, y) => cover(y.attrs) - cover(x.attrs));
+    const moved = new Map(men.map((e, i) => [e, roles[i]]));
+    return defense.map((e) => (moved.has(e) ? { ...e, role: moved.get(e)! } : e));
   }
 
   // ---------------------------------------------------------------- queries
@@ -320,12 +340,12 @@ export class Simulation {
     const p = this.controlled();
     if (!p || !this.isUserControllable(p) || p.spinCooldown > 0 || p.spinTimer > 0) return false;
     p.spinTimer = this.t.spin.duration;
-    p.spinCooldown = this.t.spin.cooldown * attrFactor(p.attrs.agility, 1.2, 0.8);
+    p.spinCooldown = this.t.spin.cooldown * attrFactor(p.attrs.agility, E.spinCooldown);
     p.action = 'spin';
     p.actionTimer = this.t.spin.duration;
     const opp = this.nearestOpponent(p);
     const away = opp ? Math.sign(p.pos.y - opp.pos.y) || 1 : 1;
-    this.setLateralTarget(p.lateralTarget + away * this.t.spin.jinkYards);
+    this.setLateralTarget(p.lateralTarget + away * this.t.spin.jinkYards * attrFactor(p.attrs.agility, E.spinJink));
     this.events.push({ type: 'spin', playerId: p.id });
     return true;
   }
@@ -335,7 +355,7 @@ export class Simulation {
     const qb = this.qb();
     if (!qb) return target;
     const off = sub(target, qb.pos);
-    return add(qb.pos, clampLen(off, this.t.pass.maxDistance * attrFactor(qb.attrs.throwPower, 0.8, 1.15)));
+    return add(qb.pos, clampLen(off, this.t.pass.maxDistance * attrFactor(qb.attrs.throwPower, E.throwDistance)));
   }
 
   releasePoint(): Vec3 {
@@ -348,20 +368,17 @@ export class Simulation {
     if (!this.canThrow()) return null;
     const tgt = this.clampAim(target);
     const from = this.releasePoint();
-    return { target: tgt, points: sampleTrajectory(from, planThrow(from, tgt), 1 / this.t.stepHz, 3) };
+    return { target: tgt, points: sampleTrajectory(from, planThrow(from, tgt, this.throwSpeed()), 1 / this.t.stepHz, 3) };
   }
 
   throwTo(target: Vec2): boolean {
     if (!this.canThrow()) return false;
     const qb = this.qb()!;
     let tgt = this.clampAim(target);
-    if (qb.attrs.throwAccuracy !== undefined) {
-      // Less accurate passers spray the ball around the aim point; longer throws spray more.
-      const spread = (1 - clamp(qb.attrs.throwAccuracy, 0, 1)) * 0.08 * dist(qb.pos, tgt);
-      tgt = this.clampAim({ x: tgt.x + this.rng.range(-spread, spread), y: tgt.y + this.rng.range(-spread, spread) });
-    }
+    const spread = this.throwSpread(qb, dist(qb.pos, tgt));
+    if (spread > 0) tgt = this.clampAim({ x: tgt.x + this.rng.range(-spread, spread), y: tgt.y + this.rng.range(-spread, spread) });
     const from = this.releasePoint();
-    const plan = planThrow(from, tgt);
+    const plan = planThrow(from, tgt, this.throwSpeed());
     const b = this.ball;
     b.state = 'air';
     b.holderId = null;
@@ -383,6 +400,28 @@ export class Simulation {
     return true;
   }
 
+  /** Ball speed factor from the QB's throw power. */
+  throwSpeed(): number {
+    return attrFactor(this.qb()?.attrs.throwPower, E.throwSpeed);
+  }
+
+  /**
+   * How far (yards, either way) a throw of `distance` lands from the aim point:
+   * accuracy, plus pressure from the nearest defender (less for a poised, aware QB),
+   * plus fatigue. Built-in players without accuracy throw exactly as before.
+   */
+  throwSpread(qb: Player, distance: number): number {
+    if (qb.attrs.throwAccuracy === undefined) return 0;
+    let perYard = (1 - clamp(qb.attrs.throwAccuracy, 0, 1)) * E.throwScatter;
+    const opp = this.nearestOpponent(qb);
+    if (opp) {
+      const pressure = clamp(1 - dist(opp.pos, qb.pos) / E.pressureRadius, 0, 1);
+      perYard += pressure * E.pressureScatter * (1 - attrValue(qb.attrs.awareness, E.pressurePoise, 0));
+    }
+    perYard += (qb.attrs.fatigue ?? 0) * E.fatigue.maxScatter;
+    return perYard * distance;
+  }
+
   private decideReactions(target: Vec2, flight: number): void {
     let best: Player | null = null;
     let bestEta = Infinity;
@@ -395,7 +434,7 @@ export class Simulation {
           best = p;
         }
       } else {
-        p.reactTimer = 0.1 + (1 - p.attrs.awareness) * 0.3;
+        p.reactTimer = attrValue(p.attrs.awareness, E.throwReaction, 0.25);
         const eta = dist(p.pos, target) / p.attrs.speed + p.reactTimer;
         p.breakOnBall = eta <= flight + 0.1;
       }
@@ -435,7 +474,24 @@ export class Simulation {
   drive(p: Player, desired: Vec2, maxSpeed: number, dt: number): void {
     let ms = maxSpeed;
     if (p.stumbleTimer > 0) ms *= this.t.flag.stumbleSpeedFactor;
-    p.vel = approachVec(p.vel, clampLen(desired, ms), p.attrs.accel * dt);
+    const want = clampLen(desired, ms);
+    const step = p.attrs.accel * dt;
+    const grip = attrFactor(p.attrs.agility, E.turnGrip);
+    const sp = len(p.vel);
+    if (grip === 1 || sp < 1) {
+      p.vel = approachVec(p.vel, want, step);
+      return;
+    }
+    // Agility: the part of the change across the running direction uses only `grip` of the
+    // acceleration, so less agile players carry more momentum through cuts and turns.
+    const dir = { x: p.vel.x / sp, y: p.vel.y / sp };
+    const dv = sub(want, p.vel);
+    const along = dv.x * dir.x + dv.y * dir.y;
+    const across = { x: dv.x - along * dir.x, y: dv.y - along * dir.y };
+    const acrossLen = len(across);
+    const total = Math.hypot(along, acrossLen * (1 / grip));
+    const k = total <= step ? 1 : step / total;
+    p.vel = { x: p.vel.x + (along * dir.x + across.x) * k, y: p.vel.y + (along * dir.y + across.y) * k };
   }
 
   private updateTimers(dt: number): void {
@@ -473,7 +529,7 @@ export class Simulation {
     if (p.dipping) fwd *= t.dip.speedFactor;
 
     // Lateral steering toward the swipe target.
-    const latMax = (qbPre ? t.player.qbLateralSpeed : t.player.carrierLateralSpeed) * attrFactor(p.attrs.agility, 0.85, 1.15);
+    const latMax = (qbPre ? t.player.qbLateralSpeed : t.player.carrierLateralSpeed) * attrFactor(p.attrs.agility, E.lateralSpeed);
     const desiredVy = clamp((p.lateralTarget - p.pos.y) * 5, -latMax, latMax);
     p.vel.y = approach(p.vel.y, desiredVy, t.player.lateralAccel * dt);
     const fwdComp = qbPre ? fwd : Math.sqrt(Math.max(0, fwd * fwd - 0.5 * p.vel.y * p.vel.y));
@@ -484,7 +540,7 @@ export class Simulation {
     const c = this.controlled();
     const dip = this.t.dip;
     if (c && c.dipping && this.isUserControllable(c)) {
-      this.energy -= dip.drainPerSec * attrFactor(c.attrs.stamina, 1.25, 0.75) * dt;
+      this.energy -= dip.drainPerSec * attrFactor(c.attrs.stamina, E.dipDrain) * dt;
       if (this.energy <= 0) {
         this.energy = 0;
         c.dipping = false;
@@ -532,6 +588,7 @@ export class Simulation {
     for (const p of this.players) {
       p.pos.x += p.vel.x * dt;
       p.pos.y += p.vel.y * dt;
+      p.distRun = (p.distRun ?? 0) + Math.hypot(p.vel.x, p.vel.y) * dt;
     }
     // The QB cannot run past the line of scrimmage (official rule) and stays in bounds.
     if (this.isQbPhase() && !this.rules.qbMayCrossLos) {
@@ -645,7 +702,7 @@ export class Simulation {
         const opp = this.nearestOpponent(p);
         if (opp) {
           const od = dist(opp.pos, p.pos);
-          if (od < c.contestRadius) pc *= 1 - c.contestedPenalty * (1 - od / c.contestRadius);
+          if (od < c.contestRadius) pc *= 1 - Math.min(0.9, c.contestedPenalty * attrFactor(p.attrs.catching, E.contestedHands)) * (1 - od / c.contestRadius);
         }
         if (this.rng.chance(pc)) {
           if (!inBounds) this.incomplete('Caught out of bounds');
@@ -655,7 +712,7 @@ export class Simulation {
         }
         return;
       }
-      const pi = c.interceptBase * p.attrs.catching * prox;
+      const pi = c.interceptBase * p.attrs.catching * attrFactor(p.attrs.awareness, E.interceptRead) * prox;
       if (inBounds && this.rng.chance(pi)) {
         this.intercept(p);
         return;
@@ -769,10 +826,10 @@ export class Simulation {
     for (const o of this.opponentsOf(c)) {
       if (o.pullCooldown > 0 || o.stumbleTimer > 0) continue;
       const dd = dist(o.pos, c.pos);
-      if (dd > f.reach) continue;
+      if (dd > f.reach * attrFactor(o.attrs.pulling, E.pullReach)) continue;
       o.pullCooldown = f.cooldown;
       let pc = f.baseChance * (0.5 + 0.5 * o.attrs.pulling);
-      if (c.dipping) pc *= this.t.dip.pullChanceFactor * attrFactor(c.attrs.dipSkill, 1.3, 0.7);
+      if (c.dipping) pc *= this.t.dip.pullChanceFactor * attrFactor(c.attrs.dipSkill, E.dipProtect);
       if (c.spinTimer > 0) pc *= this.t.spin.pullChanceFactor;
       const cv = norm(c.vel);
       const rel = sub(o.pos, c.pos);

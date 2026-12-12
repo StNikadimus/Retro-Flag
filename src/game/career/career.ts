@@ -1,3 +1,4 @@
+import { ATTRIBUTE_EFFECTS, fromRating } from '../config/attributes';
 import { Rng } from '../sim/rng';
 import { AWAY_DEFENSE, type RosterEntry } from '../sim/teams';
 import type { Attributes, DefenseRole, OffenseRole } from '../sim/types';
@@ -115,8 +116,8 @@ export const lineupFilled = (c: Career, pool: PlayerPool): boolean => LINEUP_ROL
 export function toSimAttributes(v: Record<AttrKey, number>): Attributes {
   const u = (x: number) => Math.max(0.01, Math.min(1, x / 100));
   return {
-    speed: 5 + 3 * u(v.speed),
-    accel: 16 + 12 * u(v.acceleration),
+    speed: fromRating(v.speed, ATTRIBUTE_EFFECTS.speed),
+    accel: fromRating(v.acceleration, ATTRIBUTE_EFFECTS.acceleration),
     catching: u(v.catching),
     pulling: u(v.flagPulling),
     awareness: u(v.awareness),

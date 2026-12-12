@@ -1,3 +1,4 @@
+import { ATTRIBUTE_EFFECTS, attrValue } from '../config/attributes';
 import { add, clamp, dist, norm, scale, sub, vec, type Vec2 } from '../sim/math';
 import type { Player } from '../sim/types';
 import type { Simulation } from '../sim/Simulation';
@@ -14,7 +15,9 @@ export function runRoute(sim: Simulation, p: Player, dt: number): void {
     return;
   }
   let desired: Vec2;
-  while (r.index < r.waypoints.length && dist(p.pos, r.waypoints[r.index]) < 0.8) r.index++;
+  // Route precision (awareness): sloppy route runners start their cut early and round it off.
+  const cut = attrValue(p.attrs.awareness, ATTRIBUTE_EFFECTS.routeCutRadius, 0.8);
+  while (r.index < r.waypoints.length && dist(p.pos, r.waypoints[r.index]) < cut) r.index++;
 
   const endLine = d > 0 ? sim.field.length : 0;
   const nearEndLine = (endLine - p.pos.x) * d < 2.5;

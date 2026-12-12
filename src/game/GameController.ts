@@ -1,3 +1,5 @@
+import { ATTRIBUTE_EFFECTS, fatigueFor, withFatigue } from './config/attributes';
+import type { Attributes } from './sim/types';
 import { DEFAULT_RULES, type RulesConfig } from './config/rules';
 import { TUNING } from './config/tuning';
 import { DEFAULT_GESTURES, GestureRecognizer, type GestureEvent } from './input/GestureRecognizer';
@@ -130,6 +132,8 @@ export class GameController {
       awayAbbr: cg ? cg.away.abbr : TEAMS.away.abbr,
     });
     if (this.mode === 'career' && cg) this.tracker = new MatchStatsTracker(cg.roleToId, cg.defenseWeights);
+    this.fatigue.clear();
+    this.fatigueHalf = 1;
     this.outcome = null;
     this.startPlay();
   }
@@ -406,6 +410,7 @@ export class GameController {
         const gained = lost ? 0 : Math.round((r.spotX - this.sim.setup.los) * this.match.field.dir('home'));
         coaching.afterPlay(gained, r.kind === 'touchdown' && r.team === 'home');
       }
+      this.addFatigue(this.sim);
       this.outcome = this.match.resolve(this.sim.result);
       if (this.tutorial) {
         // Tutorial plays never hand the ball over: every play starts a fresh one.
@@ -459,7 +464,38 @@ export class GameController {
     this.selectedPlay = next;
     this.store?.set({ selectedPlay: next, coachNote });
     const setup = this.match.setupFor(PLAY_CALLS[next], this.rng.int(1e9), defense);
-    return new Simulation(this.rules, setup, 1, { offense: this.careerGame?.offense, defense: this.careerGame?.defense });
+    this.restAtBreaks();
+    const tired = <R extends string>(side: 'home' | 'away', list?: { role: R; number: number; name: string; attrs: Attributes }[]) =>
+      list?.map((e) => ({ ...e, attrs: withFatigue(e.attrs, this.fatigue.get(`${side}:${e.number}`) ?? 0) }));
+    return new Simulation(this.rules, setup, 1, { offense: tired('home', this.careerGame?.offense), defense: tired('away', this.careerGame?.defense) });
+  }
+
+  /** Tiredness per player (`home:7`), 0..1, carried from play to play within a game. */
+  private fatigue = new Map<string, number>();
+  private fatigueHalf = 1;
+
+  /** Current fatigue of a player (for tests and the HUD). */
+  fatigueOf(side: 'home' | 'away', number: number): number {
+    return this.fatigue.get(`${side}:${number}`) ?? 0;
+  }
+
+  /** Players get tired by how far they ran this play, then recover a part before the next one. */
+  private addFatigue(sim: Simulation): void {
+    const keep = ATTRIBUTE_EFFECTS.fatigue.keepBetweenPlays;
+    for (const p of sim.players) {
+      if (p.attrs.stamina === undefined) continue;
+      const k = `${p.team}:${p.number}`;
+      this.fatigue.set(k, Math.min(1, ((this.fatigue.get(k) ?? 0) + fatigueFor(p.distRun ?? 0, p.attrs.stamina)) * keep));
+    }
+  }
+
+  /** Extra rest at quarter breaks; halftime recovers everyone. */
+  private restAtBreaks(): void {
+    const q = this.match.half;
+    if (q === this.fatigueHalf) return;
+    if (this.fatigueHalf <= this.rules.halftimeAfter && q > this.rules.halftimeAfter) this.fatigue.clear();
+    else for (const [k, v] of this.fatigue) this.fatigue.set(k, v * ATTRIBUTE_EFFECTS.fatigue.keepAtQuarterBreak);
+    this.fatigueHalf = q;
   }
 
   private startPlay(): void {
@@ -525,6 +561,8 @@ export class GameController {
   }
 
   private runCpuDrive(): void {
+    // The opponent's drive is a breather for your offense players.
+    for (const [k, v] of this.fatigue) if (k.startsWith('home:')) this.fatigue.set(k, v * ATTRIBUTE_EFFECTS.fatigue.keepBetweenPlays);
     const s = this.match.simulateCpuDrive(this.activeCoaching() ?? undefined);
     this.tracker?.onCpuDrive(s);
     this.pendingNext = s.next;
