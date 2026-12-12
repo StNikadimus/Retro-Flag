@@ -1,0 +1,118 @@
+import { add, clamp, dist, lerp, scale, vec } from '../sim/math';
+import type { Player } from '../sim/types';
+import type { Simulation } from '../sim/Simulation';
+import { interceptPoint, seek, separation } from './steering';
+
+/** Pre-throw defense: rush, man coverage or zone coverage. */
+export function runCoverage(sim: Simulation, p: Player, dt: number): void {
+  const a = p.assignment;
+  const offense = sim.setup.offense;
+  const dOff = sim.field.dir(offense);
+  const los = sim.setup.los;
+  const speed = p.attrs.speed;
+  if (!a) {
+    sim.drive(p, vec(), speed, dt);
+    return;
+  }
+  if (a.kind === 'rush') {
+    runRusher(sim, p, dt);
+    return;
+  }
+  if (a.kind === 'man') {
+    const r = sim.byId(a.targetId);
+    if (!r) return;
+    // React to the receiver with a delay (lagged position), keep a shrinking cushion.
+    const tau = sim.t.ai.manReactionTau * (1.4 - p.attrs.awareness);
+    const k = 1 - Math.exp(-dt / tau);
+    p.lagPos = add(p.lagPos, scale({ x: r.pos.x - p.lagPos.x, y: r.pos.y - p.lagPos.y }, k));
+    const cushion = lerp(sim.t.ai.manCushionStart, sim.t.ai.manCushionMin, clamp(sim.time / 2.5, 0, 1));
+    const inside = p.lagPos.y < sim.field.width / 2 ? 0.5 : -0.5;
+    const target = vec(p.lagPos.x + dOff * cushion, p.lagPos.y + inside);
+    sim.drive(p, seek(p.pos, target, speed, 5), speed, dt);
+    return;
+  }
+  // Zone coverage.
+  const qb = sim.qb();
+  const back = clamp(sim.time / sim.t.ai.zoneBackpedalTime, 0, 1);
+  const anchor = vec(lerp(p.alignment.x, a.anchor.x, back), a.anchor.y);
+  const anchorDepth = (a.anchor.x - los) * dOff;
+  const threats = sim
+    .eligibleReceivers()
+    .filter((r) => Math.abs(r.pos.y - a.anchor.y) <= a.halfWidth + 1.5 && (r.pos.x - los) * dOff >= -1);
+  let target = vec(anchor.x, anchor.y);
+  if (a.deep) {
+    let deepest: Player | null = null;
+    for (const r of threats) if (!deepest || (r.pos.x - deepest.pos.x) * dOff > 0) deepest = r;
+    if (deepest && (deepest.pos.x - los) * dOff > 5) {
+      const depth = Math.max(anchorDepth * back, (deepest.pos.x - los) * dOff + 3);
+      target = vec(los + dOff * depth, lerp(a.anchor.y, deepest.pos.y, 0.75));
+    }
+  } else {
+    let closest: Player | null = null;
+    for (const r of threats) {
+      if ((r.pos.x - los) * dOff > anchorDepth + 7) continue;
+      if (!closest || dist(r.pos, anchor) < dist(closest.pos, anchor)) closest = r;
+    }
+    if (closest) {
+      target = vec(
+        closest.pos.x + dOff * 1.5,
+        clamp(closest.pos.y, a.anchor.y - a.halfWidth - 2, a.anchor.y + a.halfWidth + 2),
+      );
+    }
+  }
+  if (target.x === anchor.x && target.y === anchor.y && qb) {
+    // No threat: read the QB's eyes (aim direction) or his position.
+    const eye = sim.aimTarget ?? qb.pos;
+    target.y += (eye.y - a.anchor.y) * 0.3;
+  }
+  target.y = clamp(target.y, 0.8, sim.field.width - 0.8);
+  sim.drive(p, add(seek(p.pos, target, speed, 4), scale(separation(p, sim.teammatesOf(p), 2), 3)), speed, dt);
+}
+
+/** The rusher waits for the rush delay at the rush line, then attacks the QB. */
+export function runRusher(sim: Simulation, p: Player, dt: number): void {
+  const qb = sim.qb();
+  const speed = p.attrs.speed;
+  if (!qb) return;
+  const dOff = sim.field.dir(sim.setup.offense);
+  if (sim.time < sim.rules.rushDelaySeconds) {
+    const hold = vec(sim.setup.los + dOff * sim.rules.rushLineDistance, clamp(qb.pos.y, 10, 20));
+    sim.drive(p, seek(p.pos, hold, 3, 3), 3, dt);
+    return;
+  }
+  const aim = interceptPoint(p.pos, speed, qb.pos, qb.vel, 0.8);
+  sim.drive(p, seek(p.pos, aim, speed, 8), speed, dt);
+}
+
+/** While the ball is in the air: break on it if reachable, otherwise close on receivers. */
+export function runDefenseInFlight(sim: Simulation, p: Player, dt: number): void {
+  const target = sim.ball.target;
+  const speed = p.attrs.speed;
+  if (p.reactTimer > 0) {
+    runCoverage(sim, p, dt);
+    return;
+  }
+  if (target && p.breakOnBall) {
+    sim.drive(p, seek(p.pos, target, speed, 8), speed, dt);
+    return;
+  }
+  const a = p.assignment;
+  if (a?.kind === 'man') {
+    const r = sim.byId(a.targetId);
+    if (r) {
+      sim.drive(p, seek(p.pos, r.pos, speed, 6), speed, dt);
+      return;
+    }
+  }
+  if (target) sim.drive(p, seek(p.pos, target, speed * 0.9, 3), speed, dt);
+}
+
+/** Chase the ball carrier using an intercept angle, then go for the flag. */
+export function runPursuit(sim: Simulation, p: Player, carrier: Player, dt: number): void {
+  const speed = p.attrs.speed * sim.t.player.pursuitSpeedFactor;
+  const close = dist(p.pos, carrier.pos) < 2.5;
+  const aim = close ? carrier.pos : interceptPoint(p.pos, speed, carrier.pos, carrier.vel);
+  const pursuers = sim.teammatesOf(p).filter((m) => m !== carrier);
+  const desired = add(seek(p.pos, aim, speed, 10), scale(separation(p, pursuers, 1.6), 2));
+  sim.drive(p, desired, speed, dt);
+}

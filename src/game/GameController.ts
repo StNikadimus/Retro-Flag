@@ -1,0 +1,566 @@
+import { DEFAULT_RULES, type RulesConfig } from './config/rules';
+import { TUNING } from './config/tuning';
+import { DEFAULT_GESTURES, GestureRecognizer, type GestureEvent } from './input/GestureRecognizer';
+import { Match, formatClock, type NextStep, type PlayOutcome } from './sim/Match';
+import { clamp, type Vec2, type Vec3 } from './sim/math';
+import { PLAY_CALLS, defenseLabel } from './sim/playbook';
+import { Rng } from './sim/rng';
+import { Simulation } from './sim/Simulation';
+import { TEAMS, type RosterEntry } from './sim/teams';
+import type { DefenseRole, OffenseRole, SimEvent } from './sim/types';
+import { MatchStatsTracker, type PlayerStats } from './career/stats';
+import { LESSONS, Tutorial } from './career/tutorial';
+import type { CoachingLog, MatchCoaching, PlayContext } from './career/coaching/playcalling';
+import { Store, type GameMode, type Screen } from '../ui/store';
+
+/** A career game or the tutorial: the user's lineup, team names and opponent strength. */
+export interface CareerGameSetup {
+  offense: RosterEntry<OffenseRole>[];
+  /** Opponent defense; the built-in defense when missing. */
+  defense?: RosterEntry<DefenseRole>[];
+  /** Lineup role -> library player id. */
+  roleToId: Record<string, string>;
+  /** Library player id -> weight for crediting simulated defensive plays. */
+  defenseWeights: Record<string, number>;
+  home: { name: string; abbr: string };
+  away: { name: string; abbr: string; strength: number };
+  /** Coaching staff decisions for this match (OC play calls, opponent defense, DC in CPU drives). */
+  coaching?: MatchCoaching;
+}
+
+export interface CareerGameResult {
+  opponent: string;
+  home: number;
+  away: number;
+  stats: Record<string, PlayerStats>;
+  coaching?: CoachingLog;
+}
+
+/**
+ * Orchestrates the game: owns the Match (score, downs, clock), the current play
+ * Simulation, gesture input and the UI store. Has no rendering code; the Phaser
+ * scene reads from it and the React UI calls its actions.
+ */
+export class GameController {
+  readonly store: Store;
+  readonly gestures: GestureRecognizer;
+  match: Match;
+  sim: Simulation;
+  selectedPlay = 0;
+  /** Current aim drag in CSS px, or null when not aiming. */
+  aim: { dx: number; dy: number } | null = null;
+  private rng: Rng;
+  private acc = 0;
+  private steerAnchor: number | null = null;
+  private outcome: PlayOutcome | null = null;
+  private pendingNext: NextStep = 'presnap';
+  private fx: SimEvent[] = [];
+  private screen: Screen = 'menu';
+  private paused = false;
+  private mode: GameMode = 'exhibition';
+  private careerGame: CareerGameSetup | null = null;
+  private tracker: MatchStatsTracker | null = null;
+  private tutorial: Tutorial | null = null;
+  private tutorialCatchX: number | null = null;
+  /** Called when a career game reaches CONTINUE on the final screen. */
+  onCareerEnd: ((r: CareerGameResult) => void) | null = null;
+  /** Called when the tutorial is finished or skipped. */
+  onTutorialEnd: ((r: { skipped: boolean; lessons: string[] }) => void) | null = null;
+
+  constructor(
+    readonly rules: RulesConfig = DEFAULT_RULES,
+    seed = Date.now(),
+  ) {
+    this.rng = new Rng(seed);
+    this.match = new Match(rules, this.rng);
+    this.sim = this.createSim();
+    this.gestures = new GestureRecognizer(
+      (e) => this.handleGesture(e),
+      () => this.screen === 'live' && this.canAim(),
+      DEFAULT_GESTURES,
+    );
+    this.store = new Store({
+      screen: 'menu',
+      homeName: TEAMS.home.name,
+      awayName: TEAMS.away.name,
+      homeAbbr: TEAMS.home.abbr,
+      awayAbbr: TEAMS.away.abbr,
+      homeScore: 0,
+      awayScore: 0,
+      half: 1,
+      clockText: formatClock(rules.halfLengthSeconds),
+      downText: '',
+      ballOnText: '',
+      playNames: PLAY_CALLS.map((p) => p.name),
+      selectedPlay: this.selectedPlay,
+      defenseLabel: '',
+      isSet: false,
+      isConversion: false,
+      energy: 100,
+      dipping: false,
+      passClock: null,
+      carrierLabel: '',
+      result: null,
+      summary: null,
+      conversionOptions: rules.conversions.map((c) => c.label),
+      paused: false,
+      mode: 'exhibition',
+      tutorial: null,
+      coachNote: null,
+    });
+    this.pushHud();
+  }
+
+  get currentScreen(): Screen {
+    return this.screen;
+  }
+
+  // ------------------------------------------------------------ UI actions
+
+  newGame(): void {
+    this.paused = false;
+    this.store.set({ paused: false });
+    const cg = this.careerGame;
+    this.match = new Match(cg ? { ...this.rules, cpuDriveStrength: cg.away.strength } : this.rules, this.rng);
+    this.match.awayName = cg ? cg.away.name : TEAMS.away.name;
+    this.store.set({
+      homeName: cg ? cg.home.name : TEAMS.home.name,
+      homeAbbr: cg ? cg.home.abbr : TEAMS.home.abbr,
+      awayName: cg ? cg.away.name : TEAMS.away.name,
+      awayAbbr: cg ? cg.away.abbr : TEAMS.away.abbr,
+    });
+    if (this.mode === 'career' && cg) this.tracker = new MatchStatsTracker(cg.roleToId, cg.defenseWeights);
+    this.outcome = null;
+    this.startPlay();
+  }
+
+  /** Exhibition game with the built-in teams (the main menu's PLAY). */
+  startExhibition(): void {
+    this.setMode('exhibition', null);
+    this.newGame();
+  }
+
+  /** A career game with the user's lineup. XP is handed out through onCareerEnd. */
+  startCareerGame(setup: CareerGameSetup): void {
+    this.setMode('career', setup);
+    this.newGame();
+  }
+
+  /** The guided tutorial, played with the user's lineup in real plays. */
+  startTutorial(setup: CareerGameSetup): void {
+    this.setMode('tutorial', setup);
+    this.tutorial = new Tutorial();
+    this.newGame();
+  }
+
+  /** CONTINUE on a career game's final screen: reports the stats and returns to the menu. */
+  finishCareerGame(): void {
+    if (this.mode !== 'career' || !this.careerGame || this.screen !== 'final') return;
+    const result: CareerGameResult = {
+      opponent: this.careerGame.away.name,
+      home: this.match.homeScore,
+      away: this.match.awayScore,
+      stats: this.tracker?.stats ?? {},
+      coaching: this.careerGame.coaching?.log,
+    };
+    this.toMenu();
+    this.onCareerEnd?.(result);
+  }
+
+  /** Ends the tutorial (finished or skipped) and returns to the menu. */
+  finishTutorial(skipped: boolean): void {
+    if (this.mode !== 'tutorial' || !this.tutorial) return;
+    const lessons = [...this.tutorial.completed];
+    this.toMenu();
+    this.onTutorialEnd?.({ skipped, lessons });
+  }
+
+  private setMode(mode: GameMode, setup: CareerGameSetup | null): void {
+    this.mode = mode;
+    this.careerGame = setup;
+    this.tracker = null;
+    this.tutorial = null;
+    this.store.set({ mode, tutorial: null });
+  }
+
+  private tutorialSignal(sig: Parameters<Tutorial['signal']>[0]): void {
+    if (this.tutorial?.signal(sig)) this.pushTutorial();
+  }
+
+  private pushTutorial(): void {
+    const t = this.tutorial;
+    const l = t?.lesson;
+    this.store.set({
+      tutorial: t && l ? { step: t.index + 1, total: LESSONS.length, title: l.title, text: l.text, done: t.justDone } : null,
+    });
+  }
+
+  /** Freezes the game (pause menu). */
+  pause(): void {
+    if (this.screen === 'menu' || this.paused) return;
+    this.paused = true;
+    this.gestures.reset();
+    this.sim.dipHeld = false;
+    this.aim = null;
+    this.store.set({ paused: true });
+  }
+
+  resume(): void {
+    this.paused = false;
+    this.store.set({ paused: false });
+  }
+
+  /** Abandons the current game and returns to the main menu. */
+  toMenu(): void {
+    this.paused = false;
+    this.gestures.reset();
+    this.aim = null;
+    this.outcome = null;
+    this.match = new Match(this.rules, this.rng);
+    this.sim = this.createSim();
+    this.fx = [];
+    this.store.set({ paused: false, result: null, summary: null });
+    this.setMode('exhibition', null);
+    this.setScreen('menu');
+  }
+
+  selectPlay(i: number): void {
+    this.selectedPlay = clamp(i, 0, PLAY_CALLS.length - 1);
+    this.sim.setPlayCall(PLAY_CALLS[this.selectedPlay]);
+    this.store.set({ selectedPlay: this.selectedPlay });
+  }
+
+  /** The QB still has (or is receiving) the snap and has not thrown: drags aim a pass. */
+  canAim(): boolean {
+    const sim = this.sim;
+    const qb = sim.qb();
+    return sim.phase === 'live' && !sim.passThrown && sim.isQbPhase() && !!qb && sim.controlledId === qb.id;
+  }
+
+  snap(): boolean {
+    if (this.screen !== 'presnap') return false;
+    this.sim.snap();
+    this.acc = 0;
+    this.setScreen('live');
+    return true;
+  }
+
+  /** "Next play" / "Continue" on the result card. */
+  advance(): void {
+    const next = this.outcome?.next ?? 'presnap';
+    this.outcome = null;
+    this.goTo(next);
+  }
+
+  chooseConversion(i: number): void {
+    const opt = this.rules.conversions[i];
+    if (!opt || this.screen !== 'conversion') return;
+    this.match.startConversion(opt);
+    this.startPlay();
+  }
+
+  /** Continue from the CPU drive summary or halftime. */
+  continueSummary(): void {
+    if (this.screen === 'halftime') {
+      this.match.startSecondHalf();
+      this.runCpuDrive();
+      return;
+    }
+    this.goTo(this.pendingNext);
+  }
+
+  // ------------------------------------------------------------ input
+
+  pointerDown(id: number, x: number, y: number, t: number): void {
+    if (this.paused) return;
+    // Any touch snaps the ball, and the same touch carries on as a gesture
+    // (so you can snap and immediately pull back to aim, hold to dip, etc.).
+    if (this.screen === 'presnap') this.snap();
+    if (this.screen === 'live') this.gestures.down(id, x, y, t);
+  }
+  pointerMove(id: number, x: number, y: number, t: number): void {
+    this.gestures.move(id, x, y, t);
+  }
+  pointerUp(id: number, x: number, y: number, t: number): void {
+    this.gestures.up(id, x, y, t);
+  }
+
+  handleGesture(e: GestureEvent): void {
+    const sim = this.sim;
+    const lat = TUNING.lateral;
+    if (this.screen === 'presnap') {
+      if (e.type === 'tap') this.snap();
+      return;
+    }
+    if (this.screen !== 'live') return;
+    switch (e.type) {
+      case 'lateral': {
+        this.tutorialSignal('move');
+        const yards = Math.sign(e.dy) * clamp(Math.abs(e.dy) * lat.swipeYardsPerPx, lat.minSwipeYards, lat.maxSwipeYards);
+        sim.nudgeLateral(yards);
+        break;
+      }
+      case 'spin':
+        sim.requestSpin();
+        break;
+      case 'dipStart':
+        sim.dipHeld = true;
+        break;
+      case 'dipEnd':
+        sim.dipHeld = false;
+        break;
+      case 'aimStart':
+        this.aim = { dx: 0, dy: 0 };
+        break;
+      case 'aimUpdate':
+        this.aim = { dx: e.dx, dy: e.dy };
+        sim.aimTarget = this.aimTarget();
+        break;
+      case 'aimRelease':
+        this.aim = { dx: e.dx, dy: e.dy };
+        {
+          const target = this.aimTarget();
+          if (target) sim.throwTo(target);
+        }
+        this.aim = null;
+        sim.aimTarget = null;
+        break;
+      case 'aimCancel':
+        this.aim = null;
+        sim.aimTarget = null;
+        break;
+      case 'steerStart':
+        this.steerAnchor = sim.controlled()?.lateralTarget ?? null;
+        break;
+      case 'steer':
+        if (this.steerAnchor !== null) sim.setLateralTarget(this.steerAnchor + e.dy * lat.steerYardsPerPx);
+        if (Math.abs(e.dy) > 12) this.tutorialSignal('move');
+        break;
+      case 'steerEnd':
+        this.steerAnchor = null;
+        break;
+      case 'tap':
+        break;
+    }
+  }
+
+  /**
+   * World-space aim point from the current drag. Slingshot style: pulling the
+   * finger back (and down) aims the ball forward (and up).
+   */
+  aimTarget(): Vec2 | null {
+    const qb = this.sim.qb();
+    if (!qb || !this.aim) return null;
+    const k = TUNING.pass.aimYardsPerPx;
+    return this.sim.clampAim({
+      x: qb.pos.x - this.aim.dx * k * DEFAULT_GESTURES.forwardSign,
+      y: qb.pos.y - this.aim.dy * k,
+    });
+  }
+
+  aimPreview(): { target: Vec2; points: Vec3[] } | null {
+    const t = this.aimTarget();
+    return t ? this.sim.previewThrow(t) : null;
+  }
+
+  /** Visual effects events for the renderer since the last call. */
+  consumeFx(): SimEvent[] {
+    const f = this.fx;
+    this.fx = [];
+    return f;
+  }
+
+  // ------------------------------------------------------------ frame update
+
+  update(dt: number, nowMs: number): void {
+    if (this.paused) return;
+    this.gestures.update(nowMs);
+    const step = 1 / TUNING.stepHz;
+    this.acc = Math.min(this.acc + dt * TUNING.gameSpeed, 0.25);
+    while (this.acc >= step) {
+      const wasLive = this.sim.phase === 'live';
+      this.sim.step(step);
+      // The tutorial clock stands still so there is time to learn.
+      if (wasLive && this.screen === 'live' && !this.tutorial) this.match.tick(step);
+      this.acc -= step;
+    }
+    for (const e of this.sim.drainEvents()) {
+      this.fx.push(e);
+      this.tracker?.onEvent(e, this.sim);
+      if (this.tutorial) this.tutorialEvent(e);
+      if (e.type === 'dead' || e.type === 'throw') {
+        if (e.type === 'dead') this.gestures.reset();
+        this.aim = null;
+      }
+      if (e.type === 'controlTransfer' || e.type === 'interception') {
+        this.steerAnchor = null;
+        if (e.type === 'interception') this.gestures.reset();
+      }
+    }
+    if (this.tutorial && this.screen === 'live' && this.sim.controlled()?.dipping) this.tutorialSignal('dip');
+    if (this.screen === 'live' && this.sim.phase === 'dead' && this.sim.deadTime >= TUNING.deadBallDelay && this.sim.result) {
+      const coaching = this.activeCoaching();
+      if (coaching) {
+        const r = this.sim.result;
+        const lost = r.kind === 'incomplete' || r.kind === 'passClock' || r.kind === 'illegalRun' || r.intercepted;
+        const gained = lost ? 0 : Math.round((r.spotX - this.sim.setup.los) * this.match.field.dir('home'));
+        coaching.afterPlay(gained, r.kind === 'touchdown' && r.team === 'home');
+      }
+      this.outcome = this.match.resolve(this.sim.result);
+      if (this.tutorial) {
+        // Tutorial plays never hand the ball over: every play starts a fresh one.
+        this.outcome = { ...this.outcome, next: 'presnap' };
+        if (this.tutorial.justDone) this.outcome = { ...this.outcome, title: `${this.tutorial.justDone} ✓`, detail: 'Lesson complete!', tone: 'good' };
+      }
+      this.store.set({ result: { title: this.outcome.title, detail: this.outcome.detail, tone: this.outcome.tone } });
+      this.setScreen('result');
+    }
+    this.pushHud();
+  }
+
+  // ------------------------------------------------------------ internals
+
+  /** Coaching for the current game (career games only). */
+  private activeCoaching(): MatchCoaching | null {
+    return this.mode === 'career' ? (this.careerGame?.coaching ?? null) : null;
+  }
+
+  private playContext(): PlayContext {
+    const m = this.match;
+    const dir = m.field.dir('home');
+    return {
+      down: m.down,
+      toGo: Math.max(0, (m.lineToGain - m.los) * dir),
+      toGoal: Math.max(0, (m.field.attackGoal('home') - m.los) * dir),
+      clock: m.clock,
+      half: m.half,
+      scoreDiff: m.homeScore - m.awayScore,
+      conversion: m.conversion !== null,
+    };
+  }
+
+  private createSim(): Simulation {
+    // The game calls the play: a random one, never the same twice in a row.
+    let next = this.rng.int(PLAY_CALLS.length);
+    if (next === this.selectedPlay) next = (next + 1 + this.rng.int(PLAY_CALLS.length - 1)) % PLAY_CALLS.length;
+    // In a career game the opponent's coach calls their defense and your OC calls the play.
+    const coaching = this.activeCoaching();
+    let defense: ReturnType<MatchCoaching['opponentDefense']> | undefined;
+    let coachNote: string | null = null;
+    if (coaching) {
+      defense = coaching.opponentDefense();
+      const call = coaching.callPlay(this.playContext(), defense, PLAY_CALLS.map((p) => p.name));
+      const i = call ? PLAY_CALLS.findIndex((p) => p.name === call.play) : -1;
+      if (call && i >= 0) {
+        next = i;
+        coachNote = call.note;
+      }
+    }
+    this.selectedPlay = next;
+    this.store?.set({ selectedPlay: next, coachNote });
+    const setup = this.match.setupFor(PLAY_CALLS[next], this.rng.int(1e9), defense);
+    return new Simulation(this.rules, setup, 1, { offense: this.careerGame?.offense, defense: this.careerGame?.defense });
+  }
+
+  private startPlay(): void {
+    if (this.tutorial) {
+      this.tutorial.nextPlay();
+      this.tutorialCatchX = null;
+      if (this.tutorial.finished) {
+        this.pushTutorial();
+        this.setScreen('tutorialDone');
+        return;
+      }
+      const l = this.tutorial.lesson!;
+      this.match.startHomeDrive();
+      this.match.clock = this.rules.halfLengthSeconds;
+      if (l.yardsToGoal) {
+        const goal = this.match.field.attackGoal('home');
+        this.match.los = goal - this.match.field.dir('home') * l.yardsToGoal;
+        this.match.lineToGain = goal;
+      }
+      this.pushTutorial();
+    }
+    this.gestures.reset();
+    this.aim = null;
+    this.steerAnchor = null;
+    this.sim = this.createSim();
+    this.fx = [];
+    this.setScreen('presnap');
+  }
+
+  private goTo(next: NextStep): void {
+    switch (next) {
+      case 'presnap':
+        this.startPlay();
+        break;
+      case 'conversion':
+        this.setScreen('conversion');
+        break;
+      case 'cpuDrive':
+        this.runCpuDrive();
+        break;
+      case 'halftime':
+        this.store.set({ summary: { title: 'HALFTIME', lines: [], tone: 'neutral', button: 'START 2ND HALF' } });
+        this.setScreen('halftime');
+        break;
+      case 'final':
+        this.setScreen('final');
+        break;
+    }
+  }
+
+  private tutorialEvent(e: SimEvent): void {
+    const sim = this.sim;
+    if (e.type === 'spin') this.tutorialSignal('spin');
+    else if (e.type === 'throw') this.tutorialSignal('throw');
+    else if (e.type === 'catch' && sim.byId(e.playerId)?.team === 'home') {
+      this.tutorialCatchX = sim.byId(e.playerId)!.pos.x;
+      this.tutorialSignal('catch');
+    } else if (e.type === 'touchdown' && sim.byId(e.playerId)?.team === 'home') this.tutorialSignal('touchdown');
+    else if (e.type === 'dead') {
+      if (e.result.completed && this.tutorialCatchX !== null && (e.result.spotX - this.tutorialCatchX) * sim.field.dir('home') >= 3) this.tutorialSignal('yac');
+      this.tutorialSignal('playEnd');
+    }
+  }
+
+  private runCpuDrive(): void {
+    const s = this.match.simulateCpuDrive(this.activeCoaching() ?? undefined);
+    this.tracker?.onCpuDrive(s);
+    this.pendingNext = s.next;
+    this.store.set({
+      summary: { title: s.title, lines: s.lines, tone: s.tone, button: s.next === 'presnap' ? 'YOUR BALL' : 'CONTINUE' },
+    });
+    this.setScreen('cpuDrive');
+  }
+
+  private setScreen(s: Screen): void {
+    this.screen = s;
+    this.store.set({ screen: s });
+  }
+
+  private pushHud(): void {
+    const m = this.match;
+    const sim = this.sim;
+    const c = sim.controlled();
+    const passClock =
+      this.screen === 'live' && sim.phase === 'live' && sim.isQbPhase()
+        ? Math.max(0, Math.ceil(this.rules.passClockSeconds - sim.time))
+        : null;
+    this.store.set({
+      homeScore: m.homeScore,
+      awayScore: m.awayScore,
+      half: m.half,
+      clockText: formatClock(m.clock),
+      downText: m.downText(),
+      ballOnText: m.ballOnText(),
+      isConversion: m.conversion !== null,
+      defenseLabel: defenseLabel(sim.setup.defenseCall),
+      isSet: sim.isSet(),
+      energy: Math.round(sim.energy * 50) * 2,
+      dipping: !!c?.dipping,
+      passClock,
+      carrierLabel: c ? `${c.role === 'QB' ? 'QB ' : ''}#${c.number} ${c.name.toUpperCase()}` : '',
+    });
+  }
+}

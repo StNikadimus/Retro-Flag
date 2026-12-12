@@ -1,0 +1,156 @@
+import type { Vec2, Vec3 } from './math';
+
+export type TeamSide = 'home' | 'away';
+export type OffenseRole = 'QB' | 'C' | 'X' | 'Y' | 'Z';
+export type DefenseRole = 'R' | 'CB1' | 'CB2' | 'LB' | 'S';
+export type Role = OffenseRole | DefenseRole;
+
+/** Timed actions. Animation choice is derived from these plus velocity by the renderer. */
+export type PlayerAction = 'none' | 'snap' | 'throw' | 'catch' | 'dive' | 'spin' | 'flag_pull' | 'celebrate' | 'stumble';
+
+export interface Attributes {
+  /** Top speed, yards per second. */
+  speed: number;
+  /** Acceleration, yards per second squared. */
+  accel: number;
+  /** 0..1 */
+  catching: number;
+  /** 0..1 */
+  pulling: number;
+  /** 0..1, reaction time on defense. */
+  awareness: number;
+  /**
+   * Optional career attributes, 0..1. When missing the game behaves exactly as
+   * before (factor 1), so the built-in exhibition roster is unchanged.
+   */
+  /** Lateral quickness and spin-move recovery. */
+  agility?: number;
+  /** Throw scatter: 1 = always on target. */
+  throwAccuracy?: number;
+  /** Longest throw. */
+  throwPower?: number;
+  /** How slowly dipping drains energy. */
+  stamina?: number;
+  /** How well a dip protects the flags. */
+  dipSkill?: number;
+}
+
+export interface RouteInstance {
+  name: string;
+  waypoints: Vec2[];
+  index: number;
+  after: 'continue' | 'sit';
+  lastDir: Vec2;
+}
+
+export type Assignment =
+  | { kind: 'rush' }
+  | { kind: 'man'; targetId: number }
+  | { kind: 'zone'; anchor: Vec2; halfWidth: number; deep: boolean };
+
+export interface Player {
+  id: number;
+  team: TeamSide;
+  role: Role;
+  number: number;
+  name: string;
+  pos: Vec2;
+  vel: Vec2;
+  facing: 1 | -1;
+  attrs: Attributes;
+  hasFlags: boolean;
+  action: PlayerAction;
+  actionTimer: number;
+  spinTimer: number;
+  spinCooldown: number;
+  dipping: boolean;
+  stumbleTimer: number;
+  pullCooldown: number;
+  /** Seconds left in a dive (air time, then time lying on the ground). */
+  diveTimer: number;
+  diveVel: Vec2;
+  /** Lateral (y) position the user-controlled player is steering toward. */
+  lateralTarget: number;
+  /** Pre-snap alignment spot. */
+  alignment: Vec2;
+  route: RouteInstance | null;
+  assignment: Assignment | null;
+  /** Lagged copy of the man-coverage target's position (simulates reaction time). */
+  lagPos: Vec2;
+  breakOnBall: boolean;
+  reactTimer: number;
+}
+
+export type BallState = 'held' | 'snap' | 'air' | 'loose';
+
+export interface Ball {
+  state: BallState;
+  holderId: number | null;
+  pos: Vec3;
+  vel: Vec3;
+  /** Where a thrown ball comes down to catch height, and when. */
+  target: Vec2 | null;
+  flightTime: number;
+  elapsed: number;
+  throwerId: number | null;
+  attempted: Set<number>;
+}
+
+export type PlayResultKind =
+  | 'flag'
+  | 'diveCatch'
+  | 'sack'
+  | 'touchdown'
+  | 'outOfBounds'
+  | 'incomplete'
+  | 'interception'
+  | 'passClock'
+  | 'illegalRun'
+  | 'timeout';
+
+export interface PlayResult {
+  kind: PlayResultKind;
+  /** Team holding the ball when the play ended. */
+  team: TeamSide;
+  /** World x where the ball is dead. */
+  spotX: number;
+  completed: boolean;
+  intercepted: boolean;
+  reason?: string;
+  carrierName?: string;
+  defenderName?: string;
+}
+
+export type SimEvent =
+  | { type: 'snap' }
+  | { type: 'throw'; target: Vec2; flightTime: number }
+  | { type: 'catch'; playerId: number }
+  | { type: 'controlTransfer'; playerId: number }
+  | { type: 'interception'; playerId: number }
+  | { type: 'incomplete'; reason: string }
+  | { type: 'flagPull'; defenderId: number; carrierId: number }
+  | { type: 'flagMiss'; defenderId: number }
+  | { type: 'spin'; playerId: number }
+  | { type: 'dive'; playerId: number }
+  | { type: 'touchdown'; playerId: number }
+  | { type: 'dead'; result: PlayResult };
+
+export interface PlayCall {
+  name: string;
+  /** Route per receiver role. */
+  routes: Record<'X' | 'Y' | 'Z' | 'C', string>;
+  /** Which way the center's routes break: +1 = toward the bottom of the screen. */
+  centerBreak: 1 | -1;
+}
+
+export type DefenseCallName = 'man' | 'cover2';
+
+export interface PlaySetup {
+  los: number;
+  lineToGain: number;
+  offense: TeamSide;
+  playCall: PlayCall;
+  defenseCall: DefenseCallName;
+  isConversion: boolean;
+  seed: number;
+}

@@ -1,0 +1,203 @@
+import { useSyncExternalStore, type ReactNode } from 'react';
+import type { GameController } from '../game/GameController';
+import { CareerApp } from './career/CareerApp';
+import { useCareer } from './career/careerStore';
+import { MainMenu } from './MainMenu';
+import type { UiState } from './store';
+
+function useUi(c: GameController): UiState {
+  return useSyncExternalStore(c.store.subscribe, c.store.get);
+}
+
+const halfLabel = (h: number) => (h === 1 ? '1ST' : h === 2 ? '2ND' : 'OT');
+
+function Scorebug({ s, onPause }: { s: UiState; onPause: () => void }) {
+  return (
+    <div className="topbar">
+      <button className="pause-btn" onClick={onPause} aria-label="Pause">
+        <span />
+        <span />
+      </button>
+      <div className="tb-score">
+        <span className="tb-team home">{s.homeAbbr}</span>
+        <span className="tb-num">{s.homeScore}</span>
+        <span className="tb-team away">{s.awayAbbr}</span>
+        <span className="tb-num">{s.awayScore}</span>
+      </div>
+      <div className="tb-clock">
+        {halfLabel(s.half)} HALF {s.clockText}
+      </div>
+      <div className="tb-down">
+        {s.downText} <span className="tb-dim">· {s.ballOnText}</span>
+      </div>
+    </div>
+  );
+}
+
+function Card({ title, tone, children }: { title: string; tone?: string; children?: ReactNode }) {
+  return (
+    <div className="card-wrap">
+      <div className={`card tone-${tone ?? 'neutral'}`}>
+        <div className="card-title">{title}</div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function DipMeter({ s }: { s: UiState }) {
+  return (
+    <div className="dip-meter">
+      <div className={`dip-label ${s.dipping ? 'on' : ''}`}>{s.dipping ? 'DIPPING' : 'DIP'}</div>
+      <div className="dip-bar">
+        <div className={`dip-fill ${s.energy < 15 ? 'low' : ''}`} style={{ width: `${s.energy}%` }} />
+      </div>
+    </div>
+  );
+}
+
+export function Overlay({ controller: c }: { controller: GameController }) {
+  const s = useUi(c);
+  const career = useCareer();
+  const inGame = s.screen !== 'menu';
+  const tut = s.mode === 'tutorial' ? s.tutorial : null;
+
+  return (
+    <div className="overlay">
+      {inGame && <Scorebug s={s} onPause={() => c.pause()} />}
+
+      {s.screen === 'menu' && (career.open ? <CareerApp /> : <MainMenu controller={c} />)}
+
+      {tut && (s.screen === 'presnap' || s.screen === 'live') && (
+        <div className={`tut ${tut.done ? 'done' : ''}`}>
+          <span className="tut-step">
+            {tut.step}/{tut.total}
+          </span>
+          <span className="tut-title">{tut.done ? `${tut.done} ✓` : tut.title}</span>
+          <span className="tut-text">{tut.done ? 'Nice! Lesson complete.' : tut.text}</span>
+        </div>
+      )}
+
+      {s.screen === 'tutorialDone' && (
+        <Card title="TRAINING COMPLETE" tone="good">
+          <div className="card-detail">You know the basics. Time to see how the league finished last season.</div>
+          <button className="btn" onClick={() => c.finishTutorial(false)}>
+            CONTINUE
+          </button>
+        </Card>
+      )}
+
+      {s.screen === 'presnap' && (
+        <>
+          <div className="prompt">TOUCH FIELD TO SNAP</div>
+          <div className="playbar">
+            <span className="chip sel">PLAY: {s.playNames[s.selectedPlay]}</span>
+            <span className="def-read">DEF: {s.defenseLabel}</span>
+            {s.coachNote && <span className="coach-note">{s.coachNote}</span>}
+          </div>
+        </>
+      )}
+
+      {s.screen === 'live' && (
+        <>
+          <DipMeter s={s} />
+          <div className="carrier">{s.carrierLabel}</div>
+          {s.passClock !== null && <div className={`passclock ${s.passClock <= 2 ? 'hot' : ''}`}>{s.passClock}</div>}
+        </>
+      )}
+
+      {s.screen === 'result' && s.result && (
+        <Card title={s.result.title} tone={s.result.tone}>
+          <div className="card-detail">{s.result.detail}</div>
+          <button className="btn" onClick={() => c.advance()}>
+            NEXT PLAY
+          </button>
+        </Card>
+      )}
+
+      {s.screen === 'conversion' && (
+        <Card title="GO FOR..." tone="good">
+          <div className="card-detail">Choose your conversion try</div>
+          <div className="btn-row">
+            {s.conversionOptions.map((label, i) => (
+              <button key={label} className="btn" onClick={() => c.chooseConversion(i)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {(s.screen === 'cpuDrive' || s.screen === 'halftime') && s.summary && (
+        <Card title={s.summary.title} tone={s.summary.tone}>
+          {s.screen === 'cpuDrive' && <div className="card-sub">{s.awayName.toUpperCase()} POSSESSION</div>}
+          {s.screen === 'halftime' && (
+            <div className="card-detail">
+              {s.homeAbbr} {s.homeScore} - {s.awayScore} {s.awayAbbr}
+            </div>
+          )}
+          {s.summary.lines.map((l) => (
+            <div key={l} className="card-detail">
+              {l}
+            </div>
+          ))}
+          <button className="btn" onClick={() => c.continueSummary()}>
+            {s.summary.button}
+          </button>
+        </Card>
+      )}
+
+      {s.screen === 'final' && (
+        <Card title="FINAL" tone={s.homeScore > s.awayScore ? 'good' : s.homeScore < s.awayScore ? 'bad' : 'neutral'}>
+          <div className="final-score">
+            {s.homeAbbr} {s.homeScore} - {s.awayScore} {s.awayAbbr}
+          </div>
+          <div className="card-detail">
+            {s.homeScore > s.awayScore ? 'YOU WIN!' : s.homeScore < s.awayScore ? 'YOU LOSE' : 'TIE GAME'}
+          </div>
+          {s.mode === 'career' ? (
+            <button className="btn" onClick={() => c.finishCareerGame()}>
+              CONTINUE
+            </button>
+          ) : (
+            <div className="btn-row">
+              <button className="btn" onClick={() => c.newGame()}>
+                PLAY AGAIN
+              </button>
+              <button className="btn alt" onClick={() => c.toMenu()}>
+                MAIN MENU
+              </button>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {s.paused && inGame && (
+        <Card title="PAUSED">
+          <div className="btn-row">
+            <button className="btn" onClick={() => c.resume()}>
+              RESUME
+            </button>
+            {s.mode === 'tutorial' ? (
+              <button className="btn alt" onClick={() => c.finishTutorial(true)}>
+                SKIP TUTORIAL
+              </button>
+            ) : (
+              <button className="btn alt" onClick={() => c.toMenu()}>
+                {s.mode === 'career' ? 'QUIT GAME' : 'MAIN MENU'}
+              </button>
+            )}
+          </div>
+          <div className="card-sub" style={{ marginTop: 10 }}>
+            {s.mode === 'career' ? 'Quitting ends this game with no XP' : s.mode === 'tutorial' ? 'Skipping goes straight to the league result' : 'Leaving ends the current game'}
+          </div>
+        </Card>
+      )}
+
+      <div className="rotate">
+        <div>ROTATE YOUR DEVICE</div>
+        <div className="rotate-sub">RETRO FLAG is played in landscape</div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,14 @@
+node_modules
+dist
+ios/App/Pods
+*.log
+dist-studio
+studio-project/*.tmp
+
+# Kept off GitHub: studio save data and backups (your work, not needed to build the game)
+studio-project/
+.claude/settings.local.json
+**/backups/
+**/export-backups/
+**/manual-backups/
+**/history/

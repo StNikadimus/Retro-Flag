@@ -1,0 +1,331 @@
+import type { ConversionOption, RulesConfig } from '../config/rules';
+import { Field } from './field';
+import { clamp } from './math';
+import { Rng } from './rng';
+import { TEAMS } from './teams';
+import type { DefenseCallName, PlayCall, PlayResult, PlaySetup } from './types';
+
+export type NextStep = 'presnap' | 'conversion' | 'cpuDrive' | 'halftime' | 'final';
+export type Tone = 'good' | 'bad' | 'neutral';
+
+export interface PlayOutcome {
+  title: string;
+  detail: string;
+  tone: Tone;
+  next: NextStep;
+}
+
+export interface DriveSummary {
+  title: string;
+  lines: string[];
+  tone: Tone;
+  next: NextStep;
+  /** How the CPU possession ended, and how many plays it ran (for career defensive stats). */
+  outcome: 'td' | 'int' | 'downs' | 'clock';
+  plays: number;
+}
+
+/**
+ * Optional coaching hook for simulated CPU possessions: called once per CPU
+ * play, it returns small adjustments from your defensive call. Without it the
+ * drive is simulated exactly as before.
+ */
+export interface CpuPlayAdjust {
+  stop: number;
+  int: number;
+  gain: number;
+  big: number;
+}
+export interface CpuDriveDefense {
+  play(ctx: { down: number; toGo: number; toGoal: number; clock: number }): CpuPlayAdjust;
+  /** The drive's end, so the coach can learn and be credited. */
+  end(outcome: DriveSummary['outcome'], plays: number): void;
+}
+
+const ordinal = (n: number): string => ['1ST', '2ND', '3RD', '4TH', '5TH'][n - 1] ?? `${n}TH`;
+export const formatClock = (s: number): string => {
+  const t = Math.max(0, Math.ceil(s));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+
+/**
+ * Game state outside a single play: score, clock, downs, possession and the
+ * simulated CPU possessions. The user always has the ball in live play; CPU
+ * drives are simulated (see RULES.md).
+ */
+export class Match {
+  readonly field: Field;
+  homeScore = 0;
+  awayScore = 0;
+  half = 1;
+  clock: number;
+  los = 0;
+  lineToGain = 0;
+  down = 1;
+  conversion: ConversionOption | null = null;
+  playCount = 0;
+  /** Opponent name used in drive summaries (career games set their own). */
+  awayName = TEAMS.away.name;
+
+  constructor(
+    readonly rules: RulesConfig,
+    private rng: Rng,
+  ) {
+    this.field = new Field(rules);
+    this.clock = rules.halfLengthSeconds;
+    this.startHomeDrive();
+  }
+
+  get isOver(): boolean {
+    return this.half > this.rules.halves;
+  }
+
+  startHomeDrive(): void {
+    this.conversion = null;
+    this.los = this.field.toWorldX('home', this.rules.possessionStartYard);
+    this.lineToGain = this.field.midfield;
+    this.down = 1;
+  }
+
+  startConversion(opt: ConversionOption): void {
+    this.conversion = opt;
+    this.los = this.field.attackGoal('home') - opt.distance;
+    this.lineToGain = this.field.attackGoal('home');
+    this.down = 1;
+  }
+
+  startSecondHalf(): void {
+    this.half = 2;
+    this.clock = this.rules.halfLengthSeconds;
+  }
+
+  tick(liveSeconds: number): void {
+    this.clock = Math.max(0, this.clock - liveSeconds * this.rules.liveClockScale);
+  }
+
+  /** `defenseCall` comes from the opponent's coach in career games; otherwise a coin flip. */
+  setupFor(playCall: PlayCall, seed: number, defenseCall?: DefenseCallName): PlaySetup {
+    defenseCall ??= this.rng.chance(0.5) ? 'man' : 'cover2';
+    return {
+      los: this.los,
+      lineToGain: this.lineToGain,
+      offense: 'home',
+      playCall,
+      defenseCall,
+      isConversion: this.conversion !== null,
+      seed,
+    };
+  }
+
+  downText(): string {
+    if (this.conversion) return `${this.conversion.points}-PT TRY`;
+    const goal = this.field.attackGoal('home');
+    if (this.lineToGain === goal) return `${ordinal(this.down)} & GOAL`;
+    const yards = Math.max(1, Math.ceil(this.lineToGain - this.los));
+    return `${ordinal(this.down)} & ${yards}`;
+  }
+
+  ballOnText(): string {
+    const y = Math.round(this.field.yardsFromOwnGoal('home', this.los));
+    const half = this.field.playLength / 2;
+    if (y === half) return 'MIDFIELD';
+    return y < half ? `OWN ${y}` : `OPP ${this.field.playLength - y}`;
+  }
+
+  /** Applies a finished play to the game state. */
+  resolve(r: PlayResult): PlayOutcome {
+    const f = this.field;
+    const rules = this.rules;
+    this.playCount++;
+    const stopped = r.kind === 'incomplete' || r.kind === 'passClock' || r.kind === 'illegalRun';
+    this.clock = Math.max(0, this.clock - (stopped ? rules.runoffAfterIncomplete : rules.runoffAfterPlay));
+
+    if (this.conversion) {
+      const conv = this.conversion;
+      this.conversion = null;
+      if (r.kind === 'touchdown' && r.team === 'home') {
+        this.homeScore += conv.points;
+        return this.finish({ title: 'CONVERSION GOOD!', detail: `+${conv.points} ${conv.points === 1 ? 'POINT' : 'POINTS'}`, tone: 'good', next: 'cpuDrive' });
+      }
+      if (r.kind === 'touchdown' && r.intercepted) {
+        this.awayScore += rules.conversionReturnPoints;
+        return this.finish({ title: 'RETURNED!', detail: `Defense scores ${rules.conversionReturnPoints}`, tone: 'bad', next: 'cpuDrive' });
+      }
+      return this.finish({ title: 'NO GOOD', detail: this.reasonText(r), tone: 'bad', next: 'cpuDrive' });
+    }
+
+    if (r.kind === 'touchdown') {
+      if (r.team === 'home') {
+        this.homeScore += rules.touchdownPoints;
+        return { title: 'TOUCHDOWN!', detail: `${r.carrierName ?? ''} scores! +${rules.touchdownPoints}`, tone: 'good', next: 'conversion' };
+      }
+      this.awayScore += rules.touchdownPoints;
+      const pat = this.cpuConversion();
+      this.startHomeDrive();
+      return this.finish({ title: 'PICK SIX!', detail: `Returned for a touchdown. ${pat}`, tone: 'bad', next: 'presnap' });
+    }
+
+    if (r.intercepted) {
+      return this.finish({ title: 'INTERCEPTED!', detail: `${r.defenderName ?? 'Defense'} picks it off`, tone: 'bad', next: 'cpuDrive' });
+    }
+
+    const d = f.dir('home');
+    const spot = stopped ? this.los : r.spotX;
+    if (f.inOwnEndZone('home', spot)) {
+      this.awayScore += rules.safetyPoints;
+      return this.finish({ title: 'SAFETY!', detail: `Defense +${rules.safetyPoints}`, tone: 'bad', next: 'cpuDrive' });
+    }
+    const gained = Math.round((spot - this.los) * d);
+    const newLos = clamp(spot, f.ownGoal('home') + 0.5, f.attackGoal('home') - 1);
+    let title = this.kindTitle(r, gained);
+    let detail = this.detailText(r, gained);
+    let tone: Tone = gained > 0 && !stopped ? 'good' : r.kind === 'sack' ? 'bad' : 'neutral';
+    this.los = newLos;
+    if (this.lineToGain !== f.attackGoal('home') && (newLos - this.lineToGain) * d >= 0) {
+      this.down = 1;
+      this.lineToGain = f.attackGoal('home');
+      detail = `${detail} — FIRST DOWN!`;
+      tone = 'good';
+    } else {
+      this.down++;
+      if (this.down > rules.downsPerSeries) {
+        title = 'TURNOVER ON DOWNS';
+        return this.finish({ title, detail, tone: 'bad', next: 'cpuDrive' });
+      }
+    }
+    return this.finish({ title, detail, tone, next: 'presnap' });
+  }
+
+  private finish(o: PlayOutcome): PlayOutcome {
+    if (this.clock <= 0 && o.next !== 'conversion') o.next = this.half >= this.rules.halves ? 'final' : 'halftime';
+    return o;
+  }
+
+  private kindTitle(r: PlayResult, gained: number): string {
+    switch (r.kind) {
+      case 'flag':
+        return gained > 0 ? `+${gained} YARDS` : gained < 0 ? `${gained} YARDS` : 'NO GAIN';
+      case 'diveCatch':
+        return 'DIVING CATCH!';
+      case 'sack':
+        return 'SACKED!';
+      case 'incomplete':
+        return 'INCOMPLETE';
+      case 'outOfBounds':
+        return 'OUT OF BOUNDS';
+      case 'passClock':
+        return 'PASS CLOCK!';
+      case 'illegalRun':
+        return 'ILLEGAL QB RUN';
+      default:
+        return 'WHISTLE';
+    }
+  }
+
+  private detailText(r: PlayResult, gained: number): string {
+    const yards = `${Math.abs(gained)} ${Math.abs(gained) === 1 ? 'yard' : 'yards'}`;
+    switch (r.kind) {
+      case 'flag':
+        return `${r.carrierName}'s flag pulled by ${r.defenderName}`;
+      case 'diveCatch':
+        return `${r.carrierName} lays out for it, ${gained >= 0 ? 'gain' : 'loss'} of ${yards}`;
+      case 'sack':
+        return `${r.defenderName} pulls the QB's flag, loss of ${yards}`;
+      case 'outOfBounds':
+        return `${r.carrierName} steps out, ${gained >= 0 ? 'gain' : 'loss'} of ${yards}`;
+      case 'incomplete':
+        return `${r.reason ?? 'Pass falls incomplete'} — loss of down`;
+      case 'passClock':
+      case 'illegalRun':
+        return `${r.reason} — loss of down`;
+      default:
+        return r.reason ?? '';
+    }
+  }
+
+  private reasonText(r: PlayResult): string {
+    if (r.kind === 'incomplete') return r.reason ?? 'Incomplete';
+    if (r.kind === 'flag' || r.kind === 'sack') return 'Flag pulled short of the goal line';
+    return r.reason ?? 'Stopped short';
+  }
+
+  private cpuConversion(): string {
+    const two = this.rng.chance(0.3);
+    const good = this.rng.chance(two ? 0.45 : 0.8);
+    if (good) this.awayScore += two ? 2 : 1;
+    return `${two ? '2' : '1'}-pt try ${good ? 'good' : 'no good'}.`;
+  }
+
+  /** Simulates a CPU possession play-by-play with the same downs rules. */
+  simulateCpuDrive(defense?: CpuDriveDefense): DriveSummary {
+    const r = this.rules;
+    const s = r.cpuDriveStrength;
+    const len = this.field.playLength;
+    let pos = r.possessionStartYard;
+    let line = len / 2;
+    let down = 1;
+    let plays = 0;
+    let time = 0;
+    let outcome: 'td' | 'int' | 'downs' | 'clock' = 'downs';
+    for (;;) {
+      plays++;
+      time += r.cpuSecondsPerPlay;
+      const adj = defense?.play({ down, toGo: Math.max(0, line - pos), toGoal: len - pos, clock: this.clock - time }) ?? { stop: 0, int: 0, gain: 1, big: 0 };
+      const roll = this.rng.next();
+      if (roll < 0.06 - 0.03 * s + adj.int) {
+        outcome = 'int';
+        break;
+      }
+      if (roll >= 0.42 - 0.12 * s + adj.stop) {
+        let gain = this.rng.range(3, 12 + 8 * s) * adj.gain;
+        if (this.rng.chance(Math.max(0, 0.1 + 0.1 * s + adj.big))) gain += this.rng.range(10, 25);
+        pos += gain;
+      }
+      if (pos >= len) {
+        outcome = 'td';
+        break;
+      }
+      if (time >= this.clock) {
+        outcome = 'clock';
+        break;
+      }
+      if (pos >= line && line < len) {
+        line = len;
+        down = 1;
+        continue;
+      }
+      down++;
+      if (down > r.downsPerSeries) {
+        outcome = 'downs';
+        break;
+      }
+    }
+    this.clock = Math.max(0, this.clock - time);
+    defense?.end(outcome, plays);
+    const away = this.awayName.toUpperCase();
+    const yards = Math.round(Math.min(pos, len) - r.possessionStartYard);
+    const lines = [`${plays} plays, ${yards} yards, ${formatClock(time)}`];
+    let title: string;
+    let tone: Tone = 'good';
+    if (outcome === 'td') {
+      this.awayScore += r.touchdownPoints;
+      title = `${away} TOUCHDOWN`;
+      lines.push(this.cpuConversion());
+      tone = 'bad';
+    } else if (outcome === 'int') {
+      title = 'DEFENSE INTERCEPTS!';
+      lines.push('Your defense picks it off.');
+    } else if (outcome === 'downs') {
+      title = 'DEFENSIVE STOP!';
+      lines.push(`${away} turn it over on downs.`);
+    } else {
+      title = 'TIME EXPIRES';
+      lines.push(`${away} run out the clock.`);
+      tone = 'neutral';
+    }
+    this.startHomeDrive();
+    let next: NextStep = 'presnap';
+    if (this.clock <= 0) next = this.half >= r.halves ? 'final' : 'halftime';
+    return { title, lines, tone, next, outcome, plays };
+  }
+}

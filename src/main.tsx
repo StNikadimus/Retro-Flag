@@ -1,0 +1,26 @@
+import '@fontsource/press-start-2p/400.css';
+import './styles.css';
+import { createRoot } from 'react-dom/client';
+import { GameController } from './game/GameController';
+import { discoverAssets } from './game/render/assetDiscovery';
+import { careerStore } from './ui/career/careerStore';
+import { Overlay } from './ui/Overlay';
+import { PhaserHost } from './ui/PhaserHost';
+
+async function boot() {
+  // Make sure the pixel font is ready before Phaser renders text with it.
+  await Promise.race([document.fonts.load('16px "Press Start 2P"'), new Promise((r) => setTimeout(r, 1500))]);
+  const assets = await discoverAssets();
+  const controller = new GameController();
+  careerStore.attach(controller);
+  // Dev builds only: lets automated checks drive the game from the console.
+  if (import.meta.env.DEV) Object.assign(window, { __rf: { controller, careerStore } });
+  createRoot(document.getElementById('root')!).render(
+    <div className="app">
+      <PhaserHost controller={controller} assets={assets} />
+      <Overlay controller={controller} />
+    </div>,
+  );
+}
+
+boot();
