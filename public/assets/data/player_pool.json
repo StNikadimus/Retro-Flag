@@ -1,37 +1,55 @@
 {
   "format": "retro-flag-player-pool",
   "version": 1,
-  "exportedAt": "2026-12-12T14:51:48.708Z",
+  "exportedAt": "2026-12-12T15:49:03.742Z",
   "ratingMax": 99,
+  "draftTiers": {
+    "elite": 72,
+    "competitive": 58
+  },
   "players": [
     {
       "id": "pl_0y6ltqze74",
       "firstName": "Max Š.",
       "lastName": "Xavier",
       "number": 22,
+      "presentation": "male",
       "position": "WR",
+      "positions": [
+        "WR",
+        "QB",
+        "R",
+        "CB",
+        "C",
+        "SLOT",
+        "S",
+        "LB",
+        "RB",
+        "TE"
+      ],
+      "draftStage": 1,
       "archetype": "Speedster",
       "potential": 74,
       "attrs": {
         "speed": {
-          "cur": 59,
-          "max": 77
+          "cur": 76,
+          "max": 93
         },
         "acceleration": {
-          "cur": 50,
-          "max": 62
+          "cur": 72,
+          "max": 86
         },
         "agility": {
-          "cur": 55,
-          "max": 67
+          "cur": 70,
+          "max": 81
         },
         "catching": {
-          "cur": 59,
-          "max": 71
+          "cur": 72,
+          "max": 85
         },
         "throwing": {
-          "cur": 22,
-          "max": 38
+          "cur": 45,
+          "max": 53
         },
         "throwPower": {
           "cur": 45,
@@ -58,10 +76,17 @@
     },
     {
       "id": "pl_cpkm3ujj59",
-      "firstName": "Max Koncilj",
-      "lastName": "",
+      "firstName": "Max",
+      "lastName": "Koncilj",
       "number": 20,
+      "presentation": "male",
       "position": "RB",
+      "positions": [
+        "RB",
+        "R",
+        "C"
+      ],
+      "draftStage": 2,
       "archetype": "Balanced",
       "potential": 74,
       "attrs": {
@@ -113,7 +138,17 @@
       "firstName": "Irenej",
       "lastName": "Starin",
       "number": 11,
+      "presentation": "male",
       "position": "WR",
+      "positions": [
+        "WR",
+        "QB",
+        "C",
+        "SLOT",
+        "RB",
+        "S"
+      ],
+      "draftStage": 1,
       "archetype": "Balanced",
       "potential": 74,
       "attrs": {
@@ -138,7 +173,7 @@
           "max": 78
         },
         "throwPower": {
-          "cur": 50,
+          "cur": 38,
           "max": 62
         },
         "awareness": {
@@ -165,7 +200,13 @@
       "firstName": "Lovro",
       "lastName": "Herič",
       "number": 12,
+      "presentation": "male",
       "position": "SLOT",
+      "positions": [
+        "SLOT",
+        "CB"
+      ],
+      "draftStage": 3,
       "archetype": "Balanced",
       "potential": 74,
       "attrs": {
@@ -217,7 +258,14 @@
       "firstName": "Miha",
       "lastName": "Korošec",
       "number": 16,
+      "presentation": "male",
       "position": "CB",
+      "positions": [
+        "CB",
+        "SLOT",
+        "RB"
+      ],
+      "draftStage": 2,
       "archetype": "Balanced",
       "potential": 74,
       "attrs": {
@@ -269,7 +317,13 @@
       "firstName": "Bruno J.",
       "lastName": "Šimac",
       "number": 30,
+      "presentation": "male",
       "position": "C",
+      "positions": [
+        "C",
+        "CB"
+      ],
+      "draftStage": 1,
       "archetype": "Balanced",
       "potential": 74,
       "attrs": {
@@ -321,7 +375,14 @@
       "firstName": "Žan",
       "lastName": "Šinkovec",
       "number": 13,
+      "presentation": "male",
       "position": "SLOT",
+      "positions": [
+        "SLOT",
+        "RB",
+        "R"
+      ],
+      "draftStage": 3,
       "archetype": "Balanced",
       "potential": 74,
       "attrs": {
@@ -373,7 +434,13 @@
       "firstName": "Nik",
       "lastName": "Žlender",
       "number": 28,
+      "presentation": "male",
       "position": "QB",
+      "positions": [
+        "QB",
+        "CB"
+      ],
+      "draftStage": 1,
       "archetype": "Balanced",
       "potential": 74,
       "attrs": {
@@ -425,7 +492,12 @@
       "firstName": "Yancuba",
       "lastName": "Susso",
       "number": 17,
+      "presentation": "male",
       "position": "R",
+      "positions": [
+        "R"
+      ],
+      "draftStage": 3,
       "archetype": "Balanced",
       "potential": 74,
       "attrs": {
@@ -477,7 +549,13 @@
       "firstName": "Norman",
       "lastName": "Tweaker",
       "number": 14,
+      "presentation": "male",
       "position": "SLOT",
+      "positions": [
+        "SLOT",
+        "R"
+      ],
+      "draftStage": 2,
       "archetype": "Balanced",
       "potential": 74,
       "attrs": {
@@ -523,6 +601,186 @@
         }
       },
       "portrait": "assets/sprites/portraits/pool/pl_b46vus5e0r.png"
+    },
+    {
+      "id": "pl_7bgd3iow06",
+      "firstName": "Kalin",
+      "lastName": "Urbanija",
+      "number": 19,
+      "presentation": "male",
+      "position": "QB",
+      "positions": [
+        "QB",
+        "RB",
+        "SLOT",
+        "R"
+      ],
+      "draftStage": 2,
+      "archetype": "Balanced",
+      "potential": 74,
+      "attrs": {
+        "speed": {
+          "cur": 63,
+          "max": 77
+        },
+        "acceleration": {
+          "cur": 57,
+          "max": 76
+        },
+        "agility": {
+          "cur": 55,
+          "max": 67
+        },
+        "catching": {
+          "cur": 31,
+          "max": 57
+        },
+        "throwing": {
+          "cur": 72,
+          "max": 85
+        },
+        "throwPower": {
+          "cur": 42,
+          "max": 57
+        },
+        "awareness": {
+          "cur": 40,
+          "max": 53
+        },
+        "flagPulling": {
+          "cur": 34,
+          "max": 51
+        },
+        "stamina": {
+          "cur": 41,
+          "max": 59
+        },
+        "dipping": {
+          "cur": 58,
+          "max": 99
+        }
+      },
+      "portrait": "assets/sprites/portraits/pool/pl_7bgd3iow06.png"
+    },
+    {
+      "id": "pl_xohi1gx692",
+      "firstName": "Max K.",
+      "lastName": "Oremuž",
+      "number": 31,
+      "presentation": "male",
+      "position": "WR",
+      "positions": [
+        "WR",
+        "C",
+        "QB",
+        "SLOT",
+        "RB",
+        "S"
+      ],
+      "draftStage": 1,
+      "archetype": "Balanced",
+      "potential": 74,
+      "attrs": {
+        "speed": {
+          "cur": 67,
+          "max": 81
+        },
+        "acceleration": {
+          "cur": 50,
+          "max": 62
+        },
+        "agility": {
+          "cur": 61,
+          "max": 99
+        },
+        "catching": {
+          "cur": 82,
+          "max": 94
+        },
+        "throwing": {
+          "cur": 61,
+          "max": 75
+        },
+        "throwPower": {
+          "cur": 57,
+          "max": 98
+        },
+        "awareness": {
+          "cur": 83,
+          "max": 99
+        },
+        "flagPulling": {
+          "cur": 66,
+          "max": 90
+        },
+        "stamina": {
+          "cur": 64,
+          "max": 87
+        },
+        "dipping": {
+          "cur": 51,
+          "max": 86
+        }
+      },
+      "portrait": "assets/sprites/portraits/pool/pl_xohi1gx692.png"
+    },
+    {
+      "id": "pl_86ffz8gxk9",
+      "firstName": "Lara",
+      "lastName": "Koncilj",
+      "number": 19,
+      "presentation": "female",
+      "position": "WR",
+      "positions": [
+        "WR",
+        "R"
+      ],
+      "draftStage": 2,
+      "archetype": "Balanced",
+      "potential": 74,
+      "attrs": {
+        "speed": {
+          "cur": 46,
+          "max": 62
+        },
+        "acceleration": {
+          "cur": 27,
+          "max": 47
+        },
+        "agility": {
+          "cur": 40,
+          "max": 55
+        },
+        "catching": {
+          "cur": 47,
+          "max": 63
+        },
+        "throwing": {
+          "cur": 12,
+          "max": 47
+        },
+        "throwPower": {
+          "cur": 11,
+          "max": 42
+        },
+        "awareness": {
+          "cur": 36,
+          "max": 58
+        },
+        "flagPulling": {
+          "cur": 41,
+          "max": 89
+        },
+        "stamina": {
+          "cur": 70,
+          "max": 82
+        },
+        "dipping": {
+          "cur": 31,
+          "max": 67
+        }
+      },
+      "portrait": "assets/sprites/portraits/pool/pl_86ffz8gxk9.png"
     }
   ],
   "teams": [
