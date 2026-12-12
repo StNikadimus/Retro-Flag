@@ -13,6 +13,8 @@ async function boot() {
   const assets = await discoverAssets();
   const controller = new GameController();
   careerStore.attach(controller);
+  // The save selector is the first screen at every launch; no career opens by itself.
+  void careerStore.init();
   // Dev builds only: lets automated checks drive the game from the console.
   if (import.meta.env.DEV) Object.assign(window, { __rf: { controller, careerStore } });
   createRoot(document.getElementById('root')!).render(

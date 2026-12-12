@@ -1458,3 +1458,33 @@ body,
 .crep-row { display: grid; grid-template-columns: auto minmax(0, 1.4fr) 3em 5em 6em minmax(0, 2fr); gap: 0.6em; align-items: center; font-size: 0.6em; text-align: left; background: none; border: 0; padding: 0.2em 0; position: relative; }
 .crep-row .lvl-up { position: static; }
 .crep-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- SAVE SELECTOR (first screen at every launch) ---------- */
+.mainmenu.saves { justify-content: center; gap: 2.2vh; }
+.saves-title { justify-content: center; font-size: 1.8em; }
+.saves-star { color: var(--gold); font-size: 0.8em; }
+.saves-body { display: flex; align-items: center; gap: 2.5%; min-height: 0; }
+.saves-panel { flex: 1; display: flex; flex-direction: column; gap: 1.6vh; padding: 1.4em 1em 1em; min-width: 0; }
+.save-row { display: flex; align-items: stretch; gap: 1.4%; }
+.save-del { flex: 0 0 auto; width: 3.2em; font-size: 0.8em; background: none; border: 3px solid var(--mm-line); border-radius: 6px; }
+.save-del:disabled { opacity: 0.25; cursor: default; }
+.save-del:not(:disabled):active { background: var(--bad); }
+.save-info { flex: 1; min-width: 0; padding: 1em 0.7em 0.45em; display: flex; flex-direction: column; justify-content: center; gap: 0.45em; }
+.save-info .mm-box-label { font-size: 0.55em; }
+.save-name { font-size: 0.7em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.save-name .ms-dot { display: inline-block; vertical-align: middle; margin-right: 0.5em; }
+.save-team { opacity: 0.6; font-size: 0.85em; }
+.save-meta { font-size: 0.48em; line-height: 1.5; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.save-go { flex: 0 0 22%; font-size: 0.7em; background: none; border: 3px solid var(--mm-line); border-radius: 6px; }
+.save-go.new { border-color: var(--gold); color: var(--gold) !important; }
+.save-go:active { background: rgba(255, 255, 255, 0.15); transform: translateY(2px); }
+.saves-side { flex: 0 0 22%; padding: 1em; }
+.saves-exh { width: 100% !important; min-height: 5em; }
+.save-confirm { width: min(460px, 80%); text-align: center; font-size: 0.75em; }
+.save-confirm p { margin: 0.3em 0; line-height: 1.6; }
+.save-confirm-btns { display: flex; gap: 1em; justify-content: center; }
+.save-confirm-btns .mm-btn { width: auto; padding: 0 2em; min-height: 3em; }
+.new-staff-foot { display: flex; align-items: center; justify-content: space-between; gap: 1em; padding-top: 1vh; }
+/* Staff cards: keep the HC/OC/DC box labels visible (they sit on the border, outside the card). */
+.staff-row { padding-top: 0.7em; }
+.staff-card { overflow: visible; }

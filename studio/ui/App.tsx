@@ -19,6 +19,7 @@ import { Home } from './creator/Home';
 import { PlayerWizard } from './creator/PlayerWizard';
 import { TeamWizard } from './creator/TeamWizard';
 import { CoachWizard } from './creator/CoachWizard';
+import { startCoach } from './creator/shared';
 
 const NAV: { page: Page; label: string; icon: string; key: string }[] = [
   { page: 'character', label: 'Character Studio', icon: 'character', key: '1' },
@@ -232,6 +233,10 @@ export function App() {
             {n.page === 'preview' && issues.length > 0 && <span className={`badge ${errors ? 'bad' : 'warn'}`}>{issues.length}</span>}
           </button>
         ))}
+        <button type="button" className="nav-item" onClick={startCoach} data-tip="Make a new coach step by step">
+          <Icon name="coach" />
+          <span>Coach Creator</span>
+        </button>
         <button type="button" className="nav-item nav-back" onClick={() => store.setUi({ page: 'home', wizard: null })}>
           <Icon name="left" />
           <span>Back to creator</span>

@@ -133,8 +133,8 @@ export function MainMenu({ controller }: { controller: GameController }) {
         <button className="mm-btn" onClick={() => setModal('roster')}>
           ROSTER
         </button>
-        <button className="mm-btn career-btn" onClick={() => void careerStore.open()}>
-          CAREER
+        <button className="mm-btn career-btn" onClick={() => careerStore.close()}>
+          CAREERS
         </button>
         <button className="mm-btn primary" onClick={play}>
           EXHIBITION ▶

@@ -92,10 +92,10 @@ export const MAX_SPECIALTIES = 3;
 export interface CoachLook {
   skin: string;
   hair: string;
-  hairStyle: 'short' | 'long' | 'bun' | 'bald' | 'curly';
+  hairStyle: 'short' | 'long' | 'bun' | 'bald' | 'curly' | 'ponytail' | 'bob' | 'buzz';
   facialHair: 'none' | 'stubble' | 'beard' | 'moustache';
   outfit: string;
-  accessory: 'none' | 'cap' | 'headset' | 'glasses' | 'whistle';
+  accessory: 'none' | 'cap' | 'headset' | 'glasses' | 'whistle' | 'earrings';
 }
 
 export interface Coach {
@@ -123,6 +123,27 @@ export interface Coach {
   specialties: { id: SpecialtyId; level: number }[];
   /** Studio only: present while the coach is still being made in the wizard. Never exported. */
   unfinished?: { step: number };
+}
+
+/** Appearance choices per presentation. Male and female coaches get their own sets; the final art replaces the placeholders. */
+export const LOOK_OPTIONS: Record<Coach['presentation'], { hair: CoachLook['hairStyle'][]; facial: CoachLook['facialHair'][]; accessory: CoachLook['accessory'][] }> = {
+  male: { hair: ['short', 'buzz', 'curly', 'long', 'bald'], facial: ['none', 'stubble', 'moustache', 'beard'], accessory: ['none', 'whistle', 'cap', 'headset', 'glasses'] },
+  female: { hair: ['long', 'ponytail', 'bun', 'bob', 'curly', 'short'], facial: ['none'], accessory: ['none', 'whistle', 'cap', 'headset', 'glasses', 'earrings'] },
+};
+export const LOOK_LABELS: Record<string, string> = {
+  short: 'Short', buzz: 'Buzz cut', curly: 'Curly', long: 'Long', bald: 'Bald', ponytail: 'Ponytail', bun: 'Bun', bob: 'Bob',
+  none: 'None', stubble: 'Stubble', moustache: 'Moustache', beard: 'Beard', whistle: 'Whistle', cap: 'Cap', headset: 'Headset', glasses: 'Glasses', earrings: 'Earrings',
+};
+
+/** Makes a look valid for a presentation (used when switching between male and female). */
+export function fitLook(look: CoachLook, presentation: Coach['presentation']): CoachLook {
+  const o = LOOK_OPTIONS[presentation];
+  return {
+    ...look,
+    hairStyle: o.hair.includes(look.hairStyle) ? look.hairStyle : o.hair[0],
+    facialHair: o.facial.includes(look.facialHair) ? look.facialHair : 'none',
+    accessory: o.accessory.includes(look.accessory) ? look.accessory : 'none',
+  };
 }
 
 export const DEFAULT_LOOK: CoachLook = { skin: '#c68a5c', hair: '#2b1d14', hairStyle: 'short', facialHair: 'none', outfit: '#24324a', accessory: 'whistle' };
@@ -157,10 +178,10 @@ export function sanitizeCoach(raw: unknown): Coach | null {
     look: {
       skin: str(lookIn.skin, DEFAULT_LOOK.skin),
       hair: str(lookIn.hair, DEFAULT_LOOK.hair),
-      hairStyle: oneOf(lookIn.hairStyle, ['short', 'long', 'bun', 'bald', 'curly'], 'short'),
+      hairStyle: oneOf(lookIn.hairStyle, ['short', 'long', 'bun', 'bald', 'curly', 'ponytail', 'bob', 'buzz'], 'short'),
       facialHair: oneOf(lookIn.facialHair, ['none', 'stubble', 'beard', 'moustache'], 'none'),
       outfit: str(lookIn.outfit, DEFAULT_LOOK.outfit),
-      accessory: oneOf(lookIn.accessory, ['none', 'cap', 'headset', 'glasses', 'whistle'], 'none'),
+      accessory: oneOf(lookIn.accessory, ['none', 'cap', 'headset', 'glasses', 'whistle', 'earrings'], 'none'),
     },
     portrait: typeof r.portrait === 'string' && r.portrait ? r.portrait : null,
     roles: roles.length ? [...new Set(roles)] : ['HC', 'OC', 'DC'],

@@ -3,6 +3,7 @@ import type { GameController } from '../game/GameController';
 import { CareerApp } from './career/CareerApp';
 import { useCareer } from './career/careerStore';
 import { MainMenu } from './MainMenu';
+import { SaveSelector } from './career/SaveSelector';
 import type { UiState } from './store';
 
 function useUi(c: GameController): UiState {
@@ -66,7 +67,7 @@ export function Overlay({ controller: c }: { controller: GameController }) {
     <div className="overlay">
       {inGame && <Scorebug s={s} onPause={() => c.pause()} />}
 
-      {s.screen === 'menu' && (career.open ? <CareerApp /> : <MainMenu controller={c} />)}
+      {s.screen === 'menu' && (career.open ? <CareerApp /> : career.home === 'exhibition' ? <MainMenu controller={c} /> : <SaveSelector />)}
 
       {tut && (s.screen === 'presnap' || s.screen === 'live') && (
         <div className={`tut ${tut.done ? 'done' : ''}`}>

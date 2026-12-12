@@ -14,6 +14,9 @@ import {
   SPECIALTY_IDS,
   TRAITS,
   coachName,
+  fitLook,
+  LOOK_LABELS,
+  LOOK_OPTIONS,
   type CoachLook,
   type CoachRole,
   type SpecialtyId,
@@ -21,7 +24,8 @@ import {
 } from '../../../src/game/career/coaching/schema';
 import { CoachBust, coachPortraitSlot } from '../../../src/ui/coach/CoachBust';
 import { useCurrent } from '../common';
-import { openCoach } from '../creator/shared';
+import { openCoach, startCoach } from '../creator/shared';
+import { sendCoachesToGame } from '../coachExport';
 import { Button, ColorInput, confirmDialog, Field, IconButton, NumberInput, Section, Segmented, Select, TextInput } from '../kit';
 
 const SKINS = ['#f1d0b5', '#e0ac85', '#c68a5c', '#a06a43', '#7a4a2c', '#4e2f1c'];
@@ -113,6 +117,12 @@ export function CoachLibrary() {
             <Button icon="plus" kind="primary" onClick={add}>
               New coach
             </Button>
+            <Button icon="plus" onClick={startCoach}>
+              Coach Creator
+            </Button>
+            <Button kind="primary" icon="export" onClick={() => void sendCoachesToGame()} disabled={!p.coaches.some((c) => !c.unfinished)}>
+              Send coaches to game
+            </Button>
             <Button icon="pencil" onClick={() => sel && openCoach(sel, 0)} disabled={!sel}>
               Step by step
             </Button>
@@ -181,7 +191,7 @@ export function CoachLibrary() {
               <Field label="Appearance" tip="Male and female coaches use different placeholder bodies and portraits until your art replaces them.">
                 <Segmented
                   value={sel.presentation}
-                  onChange={(v) => set((c) => void (c.presentation = v))}
+                  onChange={(v) => set((c) => void ((c.presentation = v), (c.look = fitLook(c.look, v))))}
                   options={[
                     { value: 'male', label: 'Male' },
                     { value: 'female', label: 'Female' },
@@ -207,13 +217,7 @@ export function CoachLibrary() {
                 <Select
                   value={sel.look.hairStyle}
                   onChange={(v) => setLook('hairStyle', v)}
-                  options={[
-                    { value: 'short', label: 'Short' },
-                    { value: 'long', label: 'Long' },
-                    { value: 'bun', label: 'Bun' },
-                    { value: 'curly', label: 'Curly' },
-                    { value: 'bald', label: 'Bald' },
-                  ]}
+                  options={LOOK_OPTIONS[sel.presentation].hair.map((v) => ({ value: v, label: LOOK_LABELS[v] }))}
                 />
               </Field>
               <Field label="Hair colour">
@@ -223,18 +227,11 @@ export function CoachLibrary() {
                   ))}
                 </div>
               </Field>
-              <Field label="Facial hair">
-                <Select
-                  value={sel.look.facialHair}
-                  onChange={(v) => setLook('facialHair', v)}
-                  options={[
-                    { value: 'none', label: 'None' },
-                    { value: 'stubble', label: 'Stubble' },
-                    { value: 'moustache', label: 'Moustache' },
-                    { value: 'beard', label: 'Beard' },
-                  ]}
-                />
-              </Field>
+              {sel.presentation === 'male' && (
+                <Field label="Facial hair">
+                  <Select value={sel.look.facialHair} onChange={(v) => setLook('facialHair', v)} options={LOOK_OPTIONS.male.facial.map((v) => ({ value: v, label: LOOK_LABELS[v] }))} />
+                </Field>
+              )}
               <Field label="Clothing colour">
                 <ColorInput value={sel.look.outfit} onChange={(v) => setLook('outfit', v)} />
               </Field>
@@ -242,13 +239,7 @@ export function CoachLibrary() {
                 <Select
                   value={sel.look.accessory}
                   onChange={(v) => setLook('accessory', v)}
-                  options={[
-                    { value: 'none', label: 'None' },
-                    { value: 'whistle', label: 'Whistle' },
-                    { value: 'cap', label: 'Cap' },
-                    { value: 'headset', label: 'Headset' },
-                    { value: 'glasses', label: 'Glasses' },
-                  ]}
+                  options={LOOK_OPTIONS[sel.presentation].accessory.map((v) => ({ value: v, label: LOOK_LABELS[v] }))}
                 />
               </Field>
             </Section>

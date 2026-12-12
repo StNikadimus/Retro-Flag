@@ -73,6 +73,8 @@ export interface Career {
   id: string;
   createdAt: string;
   updatedAt: string;
+  /** Name shown on the save selector (defaults to the team name). Missing on old saves. */
+  careerName?: string;
   teamName: string;
   teamAbbr: string;
   teamColor: string;

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { attrValue, findPlayer } from '../../game/career/career';
 import { ATTR_KEYS, ATTR_LABELS } from '../../game/career/config';
 import { playerName, type PlayerPool, type PoolPlayer } from '../../game/career/pool';
-import { coachStars, coachXpToNext, knownCoverages, knownPlays, levelCap, nextPlayUnlock, rolesOf, specialtyLevel, type CoachProgress } from '../../game/career/coaching/coach';
+import { coachStars, coachXpToNext, knownCoverages, knownPlays, levelCap, nextPlayUnlock, rolesOf, specialtyLevel, type CoachProgress, type Staff } from '../../game/career/coaching/coach';
 import { chemFactor, chemistryLabel, pairChemistry } from '../../game/career/coaching/chemistry';
 import { COACHING_CONFIG, COVERAGE_LABEL } from '../../game/career/coaching/config';
 import { ocReadChance } from '../../game/career/coaching/playcalling';
@@ -26,7 +26,7 @@ import { CoachBust } from '../coach/CoachBust';
 import { careerStore } from './careerStore';
 import { Box, Title } from './common';
 
-const BASE = import.meta.env.BASE_URL ?? './';
+export const BASE = import.meta.env.BASE_URL ?? './';
 
 export function CoachStars({ n, of = 5 }: { n: number; of?: number }) {
   return (
@@ -148,17 +148,30 @@ export function StaffScreen({ career, lib, back }: { career: Career; lib: CoachL
           </Box>
         </>
       )}
-      {picking && <CoachPicker career={career} lib={lib} role={picking} close={() => setPicking(null)} />}
+      {picking && (
+        <CoachPicker
+          staff={careerStaff(career)}
+          progress={career.coaches}
+          lib={lib}
+          role={picking}
+          close={() => setPicking(null)}
+          onPick={(id) => {
+            careerStore.assignCoach(picking, id);
+            const c = findCoach(lib, id);
+            if (c) careerStore.toast(`${coachName(c)} is your ${COACH_ROLE_NAMES[picking]}`);
+          }}
+        />
+      )}
     </div>
   );
 }
 
-function CoachPicker({ career, lib, role, close }: { career: Career; lib: CoachLibrary; role: CoachRole; close: () => void }) {
-  const staff = careerStaff(career);
+/** Picks a coach for one role. Used by the Coaching Staff screen and by new-career setup. */
+export function CoachPicker({ staff, progress, lib, role, close, onPick }: { staff: Staff; progress?: Record<string, CoachProgress>; lib: CoachLibrary; role: CoachRole; close: () => void; onPick: (id: string | null) => void }) {
   const eligible = lib.coaches.filter((c) => c.roles.includes(role));
   const [sel, setSel] = useState<string | null>(staff[role] ?? eligible[0]?.id ?? null);
   const c = findCoach(lib, sel);
-  const prog = c ? career.coaches?.[c.id] : undefined;
+  const prog = c ? progress?.[c.id] : undefined;
   const others = COACH_ROLES.filter((r) => r !== role && staff[r] && findCoach(lib, staff[r]));
   return (
     <div className="cr-modal" role="dialog" aria-label={`Choose ${COACH_ROLE_NAMES[role]}`}>
@@ -175,11 +188,11 @@ function CoachPicker({ career, lib, role, close }: { career: Career; lib: CoachL
               <button key={x.id} className={`picker-row ${x.id === sel ? 'on' : ''}`} onClick={() => setSel(x.id)}>
                 <CoachBust coach={x} size={32} base={BASE} />
                 <span className="picker-name">{coachName(x)}</span>
-                <CoachStars n={coachStars(x, career.coaches?.[x.id])} />
+                <CoachStars n={coachStars(x, progress?.[x.id])} />
                 {rolesOf(staff, x.id).length > 0 && <span className="picker-tag">{rolesOf(staff, x.id).join('+')}</span>}
               </button>
             ))}
-            {eligible.length === 0 && <div className="dim">No coach in the library can work as {role}. Allow the role in the studio's Coach Library.</div>}
+            {eligible.length === 0 && <div className="dim">No coach in the Coach Library can work as {role}. Allow the role for a coach in RETRO FLAG STUDIO, then export the Coach Library.</div>}
           </div>
           {c && (
             <div className="picker-detail">
@@ -205,7 +218,7 @@ function CoachPicker({ career, lib, role, close }: { career: Career; lib: CoachL
               </div>
               {others.map((r) => {
                 const o = findCoach(lib, staff[r])!;
-                const pc = pairChemistry(c, o, prog, career.coaches?.[o.id]);
+                const pc = pairChemistry(c, o, prog, progress?.[o.id]);
                 return (
                   <div key={r} className="small">
                     With {r} {coachName(o)}: <b className={pc.score >= 60 ? 'good' : pc.score < 45 ? 'bad' : ''}>{pc.score}</b> <span className="dim">{pc.notes[0]}</span>
@@ -216,8 +229,7 @@ function CoachPicker({ career, lib, role, close }: { career: Career; lib: CoachL
                 className="mm-btn primary picker-hire"
                 disabled={staff[role] === c.id}
                 onClick={() => {
-                  careerStore.assignCoach(role, c.id);
-                  careerStore.toast(`${coachName(c)} is your ${COACH_ROLE_NAMES[role]}`);
+                  onPick(c.id);
                   close();
                 }}
               >
@@ -230,7 +242,7 @@ function CoachPicker({ career, lib, role, close }: { career: Career; lib: CoachL
           <button
             className="picker-vacate"
             onClick={() => {
-              careerStore.assignCoach(role, null);
+              onPick(null);
               close();
             }}
           >

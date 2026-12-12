@@ -13,6 +13,9 @@ import {
   SPECIALTY_IDS,
   TRAITS,
   coachName,
+  fitLook,
+  LOOK_LABELS,
+  LOOK_OPTIONS,
   type CoachLook,
   type CoachRole,
   type SpecialtyId,
@@ -20,6 +23,7 @@ import {
 } from '../../../src/game/career/coaching/schema';
 import { CoachBust, coachPortraitSlot } from '../../../src/ui/coach/CoachBust';
 import { useCurrent } from '../common';
+import { sendCoachesToGame } from '../coachExport';
 import { Icon } from '../icons';
 import { Choices, COACH_STEPS, goHome, goStep, Group, Labeled, Stage, Swatches, TextBox, WizardFrame } from './shared';
 
@@ -60,6 +64,7 @@ export function CoachWizard() {
   const look = (patch: Partial<CoachLook>) => ({ ...coach, look: { ...coach.look, ...patch } });
   const next = () => goStep(step + 1);
   const name = coachName(coach) || 'New coach';
+  const opts = LOOK_OPTIONS[coach.presentation];
 
   const save = () => {
     set((c) => {
@@ -132,14 +137,12 @@ export function CoachWizard() {
                   onChange={(v) =>
                     set((c) => {
                       c.presentation = v;
-                      // Default hair to suit the new look; any hairstyle stays available in the next step.
-                      if (v === 'female' && c.look.hairStyle === 'short') c.look.hairStyle = 'long';
-                      if (v === 'male' && (c.look.hairStyle === 'long' || c.look.hairStyle === 'bun')) c.look.hairStyle = 'short';
+                      c.look = fitLook(c.look, v);
                     })
                   }
                   options={[
-                    { value: 'male', label: 'Male', art: <CoachBust coach={{ ...coach, presentation: 'male', look: { ...coach.look, hairStyle: coach.look.hairStyle === 'long' || coach.look.hairStyle === 'bun' ? 'short' : coach.look.hairStyle } }} size={72} placeholderOnly /> },
-                    { value: 'female', label: 'Female', art: <CoachBust coach={{ ...coach, presentation: 'female', look: { ...coach.look, hairStyle: coach.look.hairStyle === 'short' ? 'long' : coach.look.hairStyle, facialHair: 'none' } }} size={72} placeholderOnly /> },
+                    { value: 'male', label: 'Male', sub: 'Own hair, beard and body options', art: <CoachBust coach={{ ...coach, presentation: 'male', look: fitLook(coach.look, 'male') }} size={72} placeholderOnly /> },
+                    { value: 'female', label: 'Female', sub: 'Own hair, earring and body options', art: <CoachBust coach={{ ...coach, presentation: 'female', look: fitLook(coach.look, 'female') }} size={72} placeholderOnly /> },
                   ]}
                 />
               </Group>
@@ -161,7 +164,7 @@ export function CoachWizard() {
         <WizardFrame
           {...common}
           heading="Give them a look"
-          intro="This is a placeholder portrait (marked PH) until your own art replaces it."
+          intro={`Options for a ${coach.presentation} coach. This is a placeholder portrait (marked PH) until your own art replaces it.`}
           onContinue={next}
           controls={
             <>
@@ -171,27 +174,29 @@ export function CoachWizard() {
               </Group>
               <Group title="Hairstyle">
                 <Choices
-                  cols={5}
+                  cols={opts.hair.length > 5 ? 3 : 5}
                   value={coach.look.hairStyle}
                   onChange={(v) => setLook('hairStyle', v)}
-                  options={(['short', 'long', 'bun', 'curly', 'bald'] as const).map((h) => ({ value: h, label: h[0].toUpperCase() + h.slice(1), art: <CoachBust coach={look({ hairStyle: h })} size={48} placeholderOnly /> }))}
+                  options={opts.hair.map((h) => ({ value: h, label: LOOK_LABELS[h], art: <CoachBust coach={look({ hairStyle: h })} size={48} placeholderOnly /> }))}
                 />
               </Group>
-              <Group title="Facial hair">
-                <Choices
-                  cols={4}
-                  value={coach.look.facialHair}
-                  onChange={(v) => setLook('facialHair', v)}
-                  options={(['none', 'stubble', 'moustache', 'beard'] as const).map((h) => ({ value: h, label: h[0].toUpperCase() + h.slice(1), art: <CoachBust coach={look({ facialHair: h })} size={48} placeholderOnly /> }))}
-                />
-              </Group>
+              {opts.facial.length > 1 && (
+                <Group title="Facial hair">
+                  <Choices
+                    cols={4}
+                    value={coach.look.facialHair}
+                    onChange={(v) => setLook('facialHair', v)}
+                    options={opts.facial.map((h) => ({ value: h, label: LOOK_LABELS[h], art: <CoachBust coach={look({ facialHair: h })} size={48} placeholderOnly /> }))}
+                  />
+                </Group>
+              )}
               <Group title="Clothing and accessory">
                 <Swatches label="Clothing" colors={OUTFITS} value={coach.look.outfit} onChange={(v) => setLook('outfit', v)} />
                 <Choices
-                  cols={5}
+                  cols={opts.accessory.length > 5 ? 3 : 5}
                   value={coach.look.accessory}
                   onChange={(v) => setLook('accessory', v)}
-                  options={(['none', 'whistle', 'cap', 'headset', 'glasses'] as const).map((h) => ({ value: h, label: h[0].toUpperCase() + h.slice(1), art: <CoachBust coach={look({ accessory: h })} size={48} placeholderOnly /> }))}
+                  options={opts.accessory.map((h) => ({ value: h, label: LOOK_LABELS[h], art: <CoachBust coach={look({ accessory: h })} size={48} placeholderOnly /> }))}
                 />
               </Group>
             </>
@@ -392,6 +397,18 @@ export function CoachWizard() {
                   )}
                 </ReviewCard>
               </div>
+              <button
+                type="button"
+                className="btn"
+                onClick={async () => {
+                  set((c) => void delete c.unfinished);
+                  if (await sendCoachesToGame()) goHome();
+                }}
+                data-tip="Saves this coach and writes the Coach Library so careers can hire it"
+              >
+                <Icon name="export" />
+                <span>Save and send to game</span>
+              </button>
               <button type="button" className="btn" onClick={() => store.setUi({ page: 'coaches', coachId: coach.id, wizard: null })}>
                 <Icon name="settings" />
                 <span>Advanced editing</span>

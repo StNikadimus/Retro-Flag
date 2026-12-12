@@ -4,12 +4,13 @@ import { attrValue, autoLineup, newCareer, opponentDefense, reconcile, simOffens
 import { CAREER_CONFIG } from '../../game/career/config';
 import { introLeague, nextOpponent } from '../../game/career/league';
 import { loadPool, type PlayerPool } from '../../game/career/pool';
-import { deleteCareer, loadCareer, saveCareer } from '../../game/career/save';
+import { deleteSlot, listSlots, loadSlot, migrateLegacySave, saveSlot, type SlotInfo } from '../../game/career/save';
 import { applyMatch } from '../../game/career/season';
 import type { Career } from '../../game/career/types';
 import { MatchCoaching, type Personnel } from '../../game/career/coaching/playcalling';
 import { assignCoach, careerChemistry, careerStaff, findCoach, loadCoachLibrary, type CoachLibrary } from '../../game/career/coaching/staff';
 import type { CoachRole } from '../../game/career/coaching/schema';
+import type { Staff } from '../../game/career/coaching/coach';
 
 export type CareerView =
   | { kind: 'main' }
@@ -19,6 +20,12 @@ export type CareerView =
   | { kind: 'coach'; id: string };
 
 export interface CareerState {
+  /** The front screen while no career is open: the save selector (always first at launch) or exhibition. */
+  home: 'saves' | 'exhibition';
+  /** Save slots for the selector. */
+  slots: SlotInfo[];
+  /** The slot the open career is saved in. */
+  slot: number | null;
   open: boolean;
   loading: boolean;
   pool: PlayerPool | null;
@@ -36,7 +43,7 @@ type Listener = () => void;
  * every change (see game/career/save.ts), so nothing is lost if the app closes.
  */
 class CareerStore {
-  private state: CareerState = { open: false, loading: false, pool: null, coaches: { coaches: [] }, career: null, view: { kind: 'main' }, message: null, saveError: null };
+  private state: CareerState = { home: 'saves', slots: [], slot: null, open: false, loading: false, pool: null, coaches: { coaches: [] }, career: null, view: { kind: 'main' }, message: null, saveError: null };
   private listeners = new Set<Listener>();
   private controller: GameController | null = null;
   private msgTimer = 0;
@@ -72,18 +79,45 @@ class CareerStore {
     };
   }
 
-  async open() {
-    this.set({ open: true, loading: true, view: { kind: 'main' } });
+  /**
+   * Runs at every launch: the save selector is always the first screen, and no
+   * career opens until the player picks a slot. The old single save moves into a slot once.
+   */
+  async init() {
+    migrateLegacySave();
+    this.set({ home: 'saves', open: false, slot: null, career: null, slots: listSlots(), loading: true });
     const [pool, coaches] = await Promise.all([loadPool(), loadCoachLibrary()]);
-    const { career, recovered } = loadCareer();
+    this.set({ pool, coaches, loading: false });
+  }
+
+  refreshSlots() {
+    this.set({ slots: listSlots() });
+  }
+
+  /** Opens a slot: its career, or the new-career setup when the slot is empty. */
+  async open(slot: number) {
+    this.set({ open: true, loading: true, slot, view: { kind: 'main' }, career: null });
+    const [pool, coaches] = await Promise.all([loadPool(), loadCoachLibrary()]);
+    const { career, recovered } = loadSlot(slot);
     const fixed = career ? reconcile(career, pool) : null;
     this.set({ pool, coaches, career: fixed, loading: false });
     if (fixed && fixed !== career) this.commit(fixed);
-    if (recovered) this.toast('Your last save was damaged, so the backup copy was loaded.', 'bad');
+    if (recovered) this.toast('This save was damaged, so its backup copy was loaded.', 'bad');
   }
 
+  /** Back to the save selector. */
   close() {
-    this.set({ open: false });
+    this.set({ open: false, home: 'saves', slot: null, career: null, slots: listSlots() });
+  }
+
+  exhibition() {
+    this.set({ home: 'exhibition' });
+  }
+
+  deleteSave(slot: number) {
+    deleteSlot(slot);
+    this.refreshSlots();
+    this.toast(`Save ${slot} deleted.`);
   }
 
   go(view: CareerView) {
@@ -98,7 +132,9 @@ class CareerStore {
 
   /** Saves and publishes a new career state. */
   commit(c: Career) {
-    const err = saveCareer(c);
+    const slot = this.state.slot;
+    if (slot == null) return;
+    const err = saveSlot(slot, c);
     this.set({ career: c, saveError: err });
     if (err) this.toast(`Could not save: ${err}`, 'bad');
   }
@@ -116,16 +152,23 @@ class CareerStore {
     }
   }
 
-  start(team: { name: string; abbr: string; color: string }) {
+  /** Creates the slot's career: team, name and the starting coaching staff (any role may stay vacant). */
+  start(team: { name: string; abbr: string; color: string }, careerName: string, staff: Staff) {
     const pool = this.state.pool;
     if (!pool) return;
-    this.commit(newCareer(pool, team));
+    let c: Career = { ...newCareer(pool, team), careerName: careerName.trim() || undefined };
+    for (const role of ['HC', 'OC', 'DC'] as const) {
+      const id = staff[role];
+      if (id && findCoach(this.state.coaches, id)) c = assignCoach(c, this.state.coaches, role, id);
+    }
+    this.commit(c);
     this.set({ view: { kind: 'main' } });
   }
 
+  /** Deletes the open career's save and returns to the save selector. */
   abandon() {
-    deleteCareer();
-    this.set({ career: null, view: { kind: 'main' } });
+    if (this.state.slot != null) deleteSlot(this.state.slot);
+    this.close();
   }
 
   private setup(c: Career, pool: PlayerPool, away: CareerGameSetup['away']): CareerGameSetup | null {

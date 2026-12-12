@@ -11,9 +11,11 @@ import { careerStore, useCareer } from './careerStore';
 import { Box, CapBar, PlayerCard, Portrait, STAGE_TONE, Title, XpBar } from './common';
 import { DraftScreen } from './Draft';
 import { PlayerProfile, RosterView } from './Roster';
-import { CoachingReport, CoachProfile, StaffScreen } from './Coaching';
+import { BASE, CoachingReport, CoachPicker, CoachProfile, CoachStars, StaffScreen } from './Coaching';
+import { CoachBust } from '../coach/CoachBust';
+import { emptyStaff, type Staff } from '../../game/career/coaching/coach';
 import { careerStaff, findCoach } from '../../game/career/coaching/staff';
-import { COACH_ROLES } from '../../game/career/coaching/schema';
+import { COACH_ROLE_NAMES, COACH_ROLES, coachName, type CoachRole } from '../../game/career/coaching/schema';
 
 /** Career mode: every screen from team setup to the season hub. The career stage decides which one shows. */
 export function CareerApp() {
@@ -58,64 +60,135 @@ function StageScreen({ career, pool }: { career: Career; pool: PlayerPool }) {
 
 const BackToMenu = () => (
   <button className="mm-chip" onClick={() => careerStore.close()}>
-    ◀ MENU
+    ◀ SAVES
+  </button>
+);
+
+/** Coaching staff entry shown on every career screen's title bar, so staff is reachable from the start. */
+const StaffChip = () => (
+  <button className="mm-chip" onClick={() => careerStore.go({ kind: 'staff' })}>
+    STAFF
   </button>
 );
 
 function NewCareer({ pool }: { pool: PlayerPool }) {
+  const s = useCareer();
+  const lib = s.coaches;
+  const [step, setStep] = useState<'team' | 'staff'>('team');
   const [name, setName] = useState(pool.teams[0]?.name ?? '');
   const [abbr, setAbbr] = useState(pool.teams[0]?.abbr ?? '');
+  const [careerName, setCareerName] = useState('');
+  const [staff, setStaff] = useState<Staff>(emptyStaff());
+  const [picking, setPicking] = useState<CoachRole | null>(null);
   const need = CAREER_CONFIG.lineupSize;
   const enough = pool.players.length >= need;
   const team = pool.teams.find((t) => t.name === name);
+  const back = step === 'staff' ? () => setStep('team') : () => careerStore.close();
+
   return (
     <div className="cr-screen">
-      <Title left={<BackToMenu />}>NEW CAREER</Title>
-      <div className="cr-center">
-        <Box label="YOUR TEAM" className="new-box">
-          {pool.teams.length > 0 && (
-            <div className="new-teams">
-              {pool.teams.map((t) => (
-                <button
-                  key={t.id}
-                  className={`new-team ${t.name === name ? 'on' : ''}`}
-                  onClick={() => {
-                    setName(t.name);
-                    setAbbr(t.abbr);
-                  }}
-                >
-                  <span className="ms-dot" style={{ background: t.colors.primary }} />
-                  {t.name.toUpperCase()}
-                </button>
-              ))}
-            </div>
-          )}
-          <label className="new-field">
-            NAME
-            <input value={name} maxLength={28} onChange={(e) => setName(e.target.value)} placeholder="Team name" />
-          </label>
-          <label className="new-field short">
-            ABBR
-            <input value={abbr} maxLength={4} onChange={(e) => setAbbr(e.target.value.toUpperCase())} placeholder="ABC" />
-          </label>
-          <div className="new-pool">
-            {pool.problem ?? `Player Library: ${pool.players.length} players. You get ${Math.min(CAREER_CONFIG.startingPlayers, pool.players.length)} of them free to start.`}
-            {!pool.problem && !enough && (
-              <div className="bad">
-                A career needs at least {need} players in the Player Library to field a team. Create {need - pool.players.length} more in RETRO FLAG STUDIO and export
-                the Player Library again.
+      <Title
+        left={
+          <button className="mm-chip" onClick={back}>
+            ◀ {step === 'staff' ? 'TEAM' : 'SAVES'}
+          </button>
+        }
+        right={<span className="mm-chip">SAVE {s.slot} · {step === 'team' ? '1' : '2'}/2</span>}
+      >
+        {step === 'team' ? 'NEW CAREER' : 'COACHING STAFF'}
+      </Title>
+      {step === 'team' ? (
+        <div className="cr-center">
+          <Box label="YOUR TEAM" className="new-box">
+            {pool.teams.length > 0 && (
+              <div className="new-teams">
+                {pool.teams.map((t) => (
+                  <button
+                    key={t.id}
+                    className={`new-team ${t.name === name ? 'on' : ''}`}
+                    onClick={() => {
+                      setName(t.name);
+                      setAbbr(t.abbr);
+                    }}
+                  >
+                    <span className="ms-dot" style={{ background: t.colors.primary }} />
+                    {t.name.toUpperCase()}
+                  </button>
+                ))}
               </div>
             )}
+            <label className="new-field">
+              NAME
+              <input value={name} maxLength={28} onChange={(e) => setName(e.target.value)} placeholder="Team name" />
+            </label>
+            <label className="new-field short">
+              ABBR
+              <input value={abbr} maxLength={4} onChange={(e) => setAbbr(e.target.value.toUpperCase())} placeholder="ABC" />
+            </label>
+            <label className="new-field">
+              CAREER
+              <input value={careerName} maxLength={28} onChange={(e) => setCareerName(e.target.value)} placeholder={name || 'Career name (optional)'} />
+            </label>
+            <div className="new-pool">
+              {pool.problem ?? `Player Library: ${pool.players.length} players. You get ${Math.min(CAREER_CONFIG.startingPlayers, pool.players.length)} of them free to start.`}
+              {!pool.problem && !enough && (
+                <div className="bad">
+                  A career needs at least {need} players in the Player Library to field a team. Create {need - pool.players.length} more in RETRO FLAG STUDIO and export
+                  the Player Library again.
+                </div>
+              )}
+            </div>
+          </Box>
+          <button className="mm-btn primary cr-go" disabled={!enough || !name.trim()} onClick={() => setStep('staff')}>
+            NEXT: STAFF ▶
+          </button>
+        </div>
+      ) : (
+        <>
+          {lib.coaches.length === 0 ? (
+            <div className="cr-center">
+              <div className="draft-empty">
+                {lib.problem ?? 'The Coach Library is empty.'} Create coaches in RETRO FLAG STUDIO (Create a coach) and export the Coach Library. You can also start now and hire
+                staff later from COACHING STAFF.
+              </div>
+            </div>
+          ) : (
+            <div className="staff-row">
+              {COACH_ROLES.map((role) => {
+                const c = findCoach(lib, staff[role]);
+                const also = c ? COACH_ROLES.filter((r) => r !== role && staff[r] === c.id) : [];
+                return (
+                  <Box key={role} label={role} className="staff-card">
+                    <div className="staff-role">{COACH_ROLE_NAMES[role].toUpperCase()}</div>
+                    {c ? (
+                      <>
+                        <CoachBust coach={c} size={56} base={BASE} />
+                        <div className="staff-name">{coachName(c)}</div>
+                        <CoachStars n={c.stars} />
+                        {also.length > 0 && <div className="staff-also">ALSO {also.join(' + ')}</div>}
+                      </>
+                    ) : (
+                      <div className="staff-vacant">Vacant</div>
+                    )}
+                    <button className="staff-btn" onClick={() => setPicking(role)}>
+                      {c ? 'CHANGE' : 'CHOOSE'}
+                    </button>
+                  </Box>
+                );
+              })}
+            </div>
+          )}
+          <div className="new-staff-foot">
+            <span className="dim small">One coach can hold more than one role. Change staff any time from COACHING STAFF.</span>
+            <button className="mm-btn primary cr-go" onClick={() => careerStore.start({ name, abbr, color: team?.colors.primary ?? '#e8702a' }, careerName, staff)}>
+              START CAREER
+            </button>
           </div>
-        </Box>
-        <button
-          className="mm-btn primary cr-go"
-          disabled={!enough || !name.trim()}
-          onClick={() => careerStore.start({ name, abbr, color: team?.colors.primary ?? '#e8702a' })}
-        >
-          START CAREER
-        </button>
-      </div>
+          {picking && (
+            <CoachPicker staff={staff} lib={lib} role={picking} close={() => setPicking(null)} onPick={(id) => setStaff((st) => ({ ...st, [picking]: id }))} />
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -158,7 +231,7 @@ function Starters({ career, pool }: { career: Career; pool: PlayerPool }) {
   const ok = lineupFilled(career, pool);
   return (
     <div className="cr-screen">
-      <Title left={<BackToMenu />} right={<span className="mm-chip">{career.teamAbbr}</span>}>
+      <Title left={<BackToMenu />} right={<StaffChip />}>
         YOUR FIRST {players.length}
       </Title>
       <div className="stage-blurb">
@@ -194,7 +267,7 @@ function Starters({ career, pool }: { career: Career; pool: PlayerPool }) {
 function TutorialGate({ career }: { career: Career }) {
   return (
     <div className="cr-screen">
-      <Title left={<BackToMenu />}>TRAINING CAMP</Title>
+      <Title left={<BackToMenu />} right={<StaffChip />}>TRAINING CAMP</Title>
       <div className="cr-center">
         <Box label="TUTORIAL" className="cr-intro">
           <p>Learn the controls with your new team in real plays. Each lesson ends when you pull off the move.</p>
@@ -393,15 +466,15 @@ function SeasonHub({ career, pool }: { career: Career; pool: PlayerPool }) {
         <button className={`mm-btn ${confirmNew ? 'danger' : ''}`} onClick={() => (confirmNew ? careerStore.abandon() : setConfirmNew(true))} onBlur={() => setConfirmNew(false)}>
           {confirmNew ? (
             <>
-              DELETE
+              REALLY
               <br />
-              CAREER?
+              DELETE?
             </>
           ) : (
             <>
-              NEW
+              DELETE
               <br />
-              CAREER
+              SAVE
             </>
           )}
         </button>

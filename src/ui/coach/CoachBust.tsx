@@ -59,11 +59,23 @@ function PlaceholderBust({ coach, size }: { coach: Pick<Coach, 'presentation' | 
   r(ex[1], 14, 2, 2, '#1a1a1a');
   r(ex[0], 12, 2, 1, shade(l.hair, 0.9));
   r(ex[1], 12, 2, 1, shade(l.hair, 0.9));
-  r(15, 18, 3, 1, f ? '#a8484a' : shade(l.skin, 0.6));
+  if (f) {
+    // Lashes and fuller lips on the female placeholder.
+    r(ex[0] - 1, 13, 1, 1, '#1a1a1a');
+    r(ex[1] + 2, 13, 1, 1, '#1a1a1a');
+    r(14, 18, 4, 1, '#b5484d');
+    r(15, 19, 2, 1, '#8e3439');
+  } else {
+    r(15, 18, 3, 1, shade(l.skin, 0.6));
+    r(10, 19, 1, 2, shade(l.skin, 0.85));
+    r(21, 19, 1, 2, shade(l.skin, 0.85));
+  }
   // Hair.
   const h = l.hair;
   const hs = l.hairStyle;
-  if (hs !== 'bald') {
+  if (hs === 'buzz') {
+    r(10, 8, 12, 2, shade(h, 1.15));
+  } else if (hs !== 'bald') {
     r(f ? 11 : 10, 7, f ? 10 : 12, 3, h);
     r(f ? 10 : 9, 8, 1, 5, h);
     r(f ? 21 : 22, 8, 1, 5, h);
@@ -73,6 +85,13 @@ function PlaceholderBust({ coach, size }: { coach: Pick<Coach, 'presentation' | 
     r(21, 9, 2, 15, h);
   } else if (hs === 'bun') {
     r(14, 4, 4, 3, h);
+  } else if (hs === 'ponytail') {
+    r(21, 9, 3, 3, h);
+    r(23, 11, 2, 9, h);
+  } else if (hs === 'bob') {
+    r(9, 9, 2, 10, h);
+    r(21, 9, 2, 10, h);
+    r(11, 9, 10, 2, h);
   } else if (hs === 'curly') {
     r(9, 6, 14, 3, h);
     r(8, 8, 2, 4, h);
@@ -96,6 +115,9 @@ function PlaceholderBust({ coach, size }: { coach: Pick<Coach, 'presentation' | 
     r(17, 13, 4, 3, '#222');
     r(13, 14, 2, 1, '#9ad');
     r(18, 14, 2, 1, '#9ad');
+  } else if (l.accessory === 'earrings') {
+    r(f ? 10 : 9, 17, 1, 2, '#e6c24a');
+    r(f ? 21 : 22, 17, 1, 2, '#e6c24a');
   } else if (l.accessory === 'whistle') {
     r(15, 25, 1, 3, '#ddd');
     r(14, 28, 3, 2, '#e6c24a');
