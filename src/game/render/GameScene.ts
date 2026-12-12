@@ -67,6 +67,9 @@ class PlayerView {
   }
 }
 
+/** How much bigger play pop-ups are than their base size. */
+const POPUP_SCALE = 2;
+
 export class GameScene extends Phaser.Scene {
   private views: PlayerView[] = [];
   private ball!: Phaser.GameObjects.Sprite;
@@ -230,12 +233,19 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Play pop-ups (CATCH!, FLAG!, ...): drawn twice the base size so they stay readable when the camera zooms out on phones. */
   private popup(x: number, y: number, text: string, color: string, size = 12): void {
+    const px = Math.round(size * POPUP_SCALE);
     const t = this.add
-      .text(x * PX, y * PY - 32 * S - 8, text, { fontFamily: PIXEL_FONT, fontSize: `${size}px`, color, stroke: '#000000', strokeThickness: 4 })
-      .setOrigin(0.5)
+      .text(x * PX, y * PY - 32 * S - 12, text, { fontFamily: PIXEL_FONT, fontSize: `${px}px`, color, stroke: '#000000', strokeThickness: Math.max(6, Math.round(px / 3.5)) })
+      .setOrigin(0.5, 1)
       .setDepth(31000);
-    this.tweens.add({ targets: t, y: t.y - 24, alpha: 0, duration: 1100, ease: 'Quad.easeOut', onComplete: () => t.destroy() });
+    // Keep the camera from pushing it off screen at the field edges.
+    const cam = this.cameras.main;
+    const view = cam.worldView;
+    if (view.width > 0) t.x = Math.min(Math.max(t.x, view.x + t.width / 2 + 4), view.right - t.width / 2 - 4);
+    // Stay fully readable for a moment, then drift up and fade.
+    this.tweens.add({ targets: t, y: t.y - 30, alpha: 0, delay: 650, duration: 900, ease: 'Quad.easeIn', onComplete: () => t.destroy() });
   }
 
   private syncBall(sim: Simulation): void {
