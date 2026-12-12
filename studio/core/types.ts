@@ -107,6 +107,8 @@ export interface Template {
   animations: Record<string, Animation>;
   /** Version of the generated stand-in art (placeholder templates only). */
   standIn?: number;
+  /** Which players this body is for. Missing = everyone. */
+  presentation?: 'male' | 'female';
 }
 
 export interface Hairstyle {
@@ -193,6 +195,8 @@ export interface Player {
   firstName: string;
   lastName: string;
   number: number;
+  /** Male or female player. Missing on older projects = male. */
+  presentation?: 'male' | 'female';
   position: string;
   /** Other positions the player can also play (the main one is `position`). Missing on older projects. */
   positions?: string[];

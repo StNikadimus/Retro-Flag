@@ -31,7 +31,7 @@ export function Stars({ ovr }: { ovr: number }) {
 }
 
 export function Portrait({ p, scale = 2 }: { p: PoolPlayer; scale?: number }) {
-  return <PlayerBust team="home" number={p.number} src={p.portrait} scale={scale} />;
+  return <PlayerBust team="home" number={p.number} src={p.portrait} scale={scale} female={p.presentation === 'female'} />;
 }
 
 /** Salary cap bar: used part, plus an optional preview of a pick on top. */

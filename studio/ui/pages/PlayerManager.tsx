@@ -1,3 +1,4 @@
+import { setPresentationOn } from '../creator/PlayerWizard';
 import { autoDraftStage } from '../../core/exporter';
 import { useMemo, useState } from 'react';
 import { newPlayer, POSITIONS, SLOT_LABELS } from '../../core/defaults';
@@ -255,6 +256,16 @@ function PlayerDetail({ pl }: { pl: Player }) {
         </Field>
         <Field label="Position">
           <Select value={pl.position} onChange={(v) => set((x) => void ((x.position = v), (x.positions = (x.positions ?? []).filter((o) => o !== v))))} options={[...new Set([...POSITIONS, pl.position])].map((v) => ({ value: v, label: v }))} />
+        </Field>
+        <Field label="Player" tip="Male or female. Female players use a female body; add one in the player wizard's Body step if there is none.">
+          <Select
+            value={pl.presentation ?? 'male'}
+            onChange={(v) => store.update((d) => setPresentationOn(d, d.players.find((x) => x.id === pl.id)!, v as 'male' | 'female'))}
+            options={[
+              { value: 'male', label: 'Male' },
+              { value: 'female', label: 'Female' },
+            ]}
+          />
         </Field>
         <Field label="Draft stage" tip="Which stage of the career draft this player is offered in. Auto uses the overall and the draft tiers in Export Center.">
           <Select

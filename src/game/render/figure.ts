@@ -130,7 +130,7 @@ export const DIGITS: Record<string, string[]> = {
 };
 
 /** Placeholder roster portrait: 32 x 32 head and upper body, shirt number on the chest. */
-export function drawBust(ctx: CanvasRenderingContext2D, C: FigureColors, number: number): void {
+export function drawBust(ctx: CanvasRenderingContext2D, C: FigureColors, number: number, build: 'male' | 'female' = 'male'): void {
   const T = C;
   const rect = (x: number, y: number, w: number, h: number, c: string) => {
     ctx.fillStyle = c;
@@ -161,6 +161,13 @@ export function drawBust(ctx: CanvasRenderingContext2D, C: FigureColors, number:
   rect(18, 10, 2, 2, T.eye);
   rect(15, 12, 2, 1, T.skinShade);
   rect(14, 14, 4, 1, T.mouth);
+  if (build === 'female') {
+    // Female placeholder: long hair down both sides and lashes.
+    rect(8, 4, 2, 13, T.hair);
+    rect(22, 4, 2, 13, T.hair);
+    rect(11, 9, 1, 1, T.eye);
+    rect(20, 9, 1, 1, T.eye);
+  }
   // Shirt number, 2x scale, centred on the chest.
   const text = String(number);
   const w = text.length * 6 + (text.length - 1) * 2;
@@ -176,7 +183,8 @@ export function drawBust(ctx: CanvasRenderingContext2D, C: FigureColors, number:
   }
 }
 
-export function drawFigure(ctx: CanvasRenderingContext2D, ox: number, C: FigureColors, pose: Pose): void {
+/** `build` 'female' draws the female placeholder (ponytail, longer hair); the default is unchanged. */
+export function drawFigure(ctx: CanvasRenderingContext2D, ox: number, C: FigureColors, pose: Pose, build: 'male' | 'female' = 'male'): void {
   const T = C;
   const view = pose.view ?? 'side';
   const flip = view === 'sideFlip';
@@ -284,6 +292,17 @@ export function drawFigure(ctx: CanvasRenderingContext2D, ox: number, C: FigureC
   } else {
     rect(hx, headTop, 6, 5, T.hair);
   }
+  if (build === 'female') {
+    if (side) {
+      rect(hx - 1, headTop + 1, 1, 2, T.hair); // ponytail behind the head
+      rect(hx - 2, headTop + 2, 1, 4, T.hair);
+    } else if (view === 'front') {
+      rect(hx - 1, headTop + 1, 1, 5, T.hair); // hair down both sides
+      rect(hx + 6, headTop + 1, 1, 5, T.hair);
+    } else {
+      rect(hx + 2, headTop + 5, 2, 3, T.hair); // ponytail down the back
+    }
+  }
 
   if (side) arm(pose.armF ?? 'down', true);
   if (pose.holdBall) {
@@ -296,7 +315,7 @@ export function drawFigure(ctx: CanvasRenderingContext2D, ox: number, C: FigureC
 }
 
 /** Diving body, drawn horizontally in a 32 x 32 frame (head to the right). */
-export function drawDive(ctx: CanvasRenderingContext2D, ox: number, C: FigureColors, frame: number): void {
+export function drawDive(ctx: CanvasRenderingContext2D, ox: number, C: FigureColors, frame: number, build: 'male' | 'female' = 'male'): void {
   const T = C;
   const rect = (x: number, y: number, w: number, h: number, c: string) => {
     ctx.fillStyle = c;
@@ -311,6 +330,7 @@ export function drawDive(ctx: CanvasRenderingContext2D, ox: number, C: FigureCol
     rect(14, 13, 8, 1, T.trim);
     rect(21, 8, 6, 6, T.skin);
     rect(21, 8, 6, 2, T.hair);
+    if (build === 'female') rect(19, 9, 2, 3, T.hair);
     rect(25, 11, 1, 1, T.eye);
     rect(22, 14, 8, 2, T.skin);
     rect(12, 23, 3, 6, T.skin);
@@ -327,6 +347,7 @@ export function drawDive(ctx: CanvasRenderingContext2D, ox: number, C: FigureCol
   rect(16, y + 2, 3, 2, T.trim);
   rect(23, y - 1, 6, 6, T.skin);
   rect(23, y - 1, 2, 6, T.hair);
+  if (build === 'female') rect(21, y, 2, 3, T.hair);
   rect(27, y + 2, 1, 1, T.eye);
   rect(25, y + 5, 7, 2, T.skin);
   if (frame === 3) rect(0, 31, 32, 1, 'rgba(0,0,0,0.25)');

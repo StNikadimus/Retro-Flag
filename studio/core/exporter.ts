@@ -216,6 +216,7 @@ export function buildPoolExport(p: Project): ExportFile[] {
       firstName: pl.firstName,
       lastName: pl.lastName,
       number: pl.number,
+      presentation: pl.presentation ?? 'male',
       position: pl.position,
       positions: [...new Set([pl.position, ...(pl.positions ?? [])])],
       draftStage: pl.draftStage ?? null,

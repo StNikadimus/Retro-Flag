@@ -32,8 +32,8 @@ function teamColors(team: TeamSide): FigureColors {
 }
 
 /** Placeholder roster portrait: 32 x 32 head and upper body, shirt number on the chest. */
-export function drawPlayerBust(ctx: CanvasRenderingContext2D, team: TeamSide, number: number): void {
-  drawBust(ctx, teamColors(team), number);
+export function drawPlayerBust(ctx: CanvasRenderingContext2D, team: TeamSide, number: number, build: 'male' | 'female' = 'male'): void {
+  drawBust(ctx, teamColors(team), number, build);
 }
 
 function makeStrip(scene: Phaser.Scene, key: string, fw: number, fh: number, frames: number, draw: (ctx: CanvasRenderingContext2D, i: number, ox: number) => void): void {

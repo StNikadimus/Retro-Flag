@@ -1,3 +1,4 @@
+import { placeholderTemplate } from '../../core/defaults';
 import { autoDraftStage, gameOverall } from '../../core/exporter';
 import { useState } from 'react';
 import { POSITIONS } from '../../core/defaults';
@@ -112,6 +113,18 @@ export function PlayerWizard() {
                   <TextBox big value={pl.lastName} onChange={(v) => set((x) => void (x.lastName = v), 'ln')} placeholder="Novak" />
                 </Labeled>
               </div>
+              <Group title="Player" hint="Female players use a female body. Until your art is in, it is a marked placeholder.">
+                <Choices
+                  value={pl.presentation ?? 'male'}
+                  onChange={(v) => store.update((d) => setPresentation(d, d.players.find((x) => x.id === pl.id)!, v))}
+                  cols={2}
+                  options={(['male', 'female'] as const).map((v) => ({
+                    value: v,
+                    label: v === 'male' ? 'Male' : 'Female',
+                    art: <Figure p={p} player={look((x) => setPresentationOn(p, x, v))} uniform={kit} scale={3} />,
+                  }))}
+                />
+              </Group>
               <Group title="Jersey number">
                 <div className="cr-number">
                   <button type="button" className="ibtn" onClick={() => set((x) => void (x.number = Math.max(0, x.number - 1)), 'num')} aria-label="Lower number">
@@ -168,9 +181,18 @@ export function PlayerWizard() {
           onContinue={next}
           controls={
             <>
-              {p.templates.length > 1 && (
+              {templatesFor(p, pl).length > 1 && (
                 <Group title="Body type">
-                  <Choices value={pl.templateId} onChange={(v) => set((x) => void (x.templateId = v))} options={p.templates.map((t) => ({ value: t.id, label: t.name.replace(' (placeholder)', ''), art: <Figure p={p} player={look((x) => void (x.templateId = t.id))} uniform={kit} scale={3} /> }))} />
+                  <Choices value={pl.templateId} onChange={(v) => set((x) => void (x.templateId = v))} options={templatesFor(p, pl).map((t) => ({ value: t.id, label: t.name.replace(' (placeholder)', '') + (t.placeholder ? ' (PH)' : ''), art: <Figure p={p} player={look((x) => void (x.templateId = t.id))} uniform={kit} scale={3} /> }))} />
+                </Group>
+              )}
+              {pl.presentation === 'female' && !p.templates.some((t) => t.presentation === 'female') && (
+                <Group title="Female body" hint="There is no female body yet">
+                  <p className="cr-intro">Add a generated female placeholder body (marked PH) to use until you import your own art. Your existing bodies are not changed.</p>
+                  <button type="button" className="btn" onClick={() => store.update((d) => addFemaleBody(d, d.players.find((x) => x.id === pl.id)!))}>
+                    <Icon name="plus" />
+                    <span>Add female placeholder body</span>
+                  </button>
                 </Group>
               )}
               <Group title="Build">
@@ -606,4 +628,28 @@ export function DraftStagePicker({ p, pl, onChange }: { p: Project; pl: Player; 
       />
     </Group>
   );
+}
+
+/** Bodies a player can pick: the ones for everyone plus the ones for their presentation. */
+export function templatesFor(p: Project, pl: Player) {
+  const pres = pl.presentation ?? 'male';
+  return p.templates.filter((t) => !t.presentation || t.presentation === pres);
+}
+
+/** Sets male/female and moves the player to a matching body when the current one is for the other presentation. */
+export function setPresentationOn(p: Project, x: Player, v: 'male' | 'female'): void {
+  x.presentation = v;
+  const cur = p.templates.find((t) => t.id === x.templateId);
+  const wrong = cur?.presentation ? cur.presentation !== v : v === 'female';
+  if (!wrong) return;
+  const match = p.templates.find((t) => t.presentation === v) ?? (v === 'male' ? p.templates.find((t) => !t.presentation) : undefined);
+  if (match) x.templateId = match.id;
+}
+export const setPresentation = (d: Project, x: Player, v: 'male' | 'female') => setPresentationOn(d, x, v);
+
+/** Adds the generated female placeholder body (never touches existing bodies) and gives it to the player. */
+export function addFemaleBody(d: Project, x: Player): void {
+  const t = placeholderTemplate(d, 'Female build (placeholder)', 'female');
+  d.templates.push(t);
+  x.templateId = t.id;
 }

@@ -10,6 +10,8 @@ export interface PoolPlayer {
   firstName: string;
   lastName: string;
   number: number;
+  /** Male or female (set in the studio). */
+  presentation: 'male' | 'female';
   /** Main position. */
   position: string;
   /** Every position the player can play, main position first (set in the studio). */
@@ -83,6 +85,7 @@ export function sanitizePlayer(raw: unknown): PoolPlayer | null {
     firstName: first,
     lastName: last,
     number: Math.max(0, Math.min(99, Math.round(Number(r.number) || 0))),
+    presentation: r.presentation === 'female' ? 'female' : 'male',
     position,
     positions: [...new Set([position, ...extra])],
     // Exported as 1..3; kept 0-based like the draft's stage index.

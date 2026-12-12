@@ -105,3 +105,10 @@ describe('draft stage chosen in the studio', () => {
     for (let seed = 1; seed < 20; seed++) expect(newCareer(raw, { name: 'T', abbr: 'T', color: '#fff' }, seed).roster).not.toContain('a');
   });
 });
+
+describe('male and female players', () => {
+  it('reads presentation, defaulting to male', () => {
+    const raw = pool([{ ...player('a', 'WR'), presentation: 'female' }, player('b', 'WR'), { ...player('c', 'WR'), presentation: 'x' }]);
+    expect(raw.players.map((p) => p.presentation)).toEqual(['female', 'male', 'male']);
+  });
+});

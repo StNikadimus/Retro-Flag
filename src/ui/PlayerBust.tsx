@@ -23,7 +23,7 @@ function load(path: string, ok: (img: HTMLImageElement) => boolean): Promise<HTM
  * Roster portrait: head and upper body with the shirt number visible.
  * Uses the artist's portrait for this player, or a placeholder bust.
  */
-export function PlayerBust({ team, number, scale = 2, src }: { team: TeamSide; number: number; scale?: number; /** Portrait from the player pool; falls back to the placeholder bust. */ src?: string | null }) {
+export function PlayerBust({ team, number, scale = 2, src, female = false }: { team: TeamSide; number: number; scale?: number; /** Portrait from the player pool; falls back to the placeholder bust. */ src?: string | null; /** Female placeholder bust when there is no portrait. */ female?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -34,7 +34,7 @@ export function PlayerBust({ team, number, scale = 2, src }: { team: TeamSide; n
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0);
     };
-    drawPlayerBust(ctx, team, number);
+    drawPlayerBust(ctx, team, number, female ? 'female' : 'male');
     let alive = true;
     (async () => {
       const portrait = await load(src ?? portraitAssetPath(team, number), (i) => i.naturalWidth === PORTRAIT_SIZE.width && i.naturalHeight === PORTRAIT_SIZE.height);
@@ -44,7 +44,7 @@ export function PlayerBust({ team, number, scale = 2, src }: { team: TeamSide; n
     return () => {
       alive = false;
     };
-  }, [team, number, src]);
+  }, [team, number, src, female]);
   return (
     <canvas
       ref={ref}

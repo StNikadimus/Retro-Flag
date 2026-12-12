@@ -163,9 +163,9 @@ export function splitStandIn(p: Project, flat: ImageData): Partial<Record<LayerK
 }
 
 /** Draws one stand-in frame flat, in key colours. */
-export function drawStandInFrame(anim: string, i: number, fw: number, fh: number): { flat: ImageData; view: View } {
+export function drawStandInFrame(anim: string, i: number, fw: number, fh: number, build: 'male' | 'female' = 'male'): { flat: ImageData; view: View } {
   const pose = anim === 'dive' ? null : POSES[anim as keyof typeof POSES][i % POSES[anim as keyof typeof POSES].length];
-  const flat = drawToImage(fw, fh, (ctx) => (pose ? drawFigure(ctx, 0, KEY_FIGURE, pose) : drawDive(ctx, 0, KEY_FIGURE, i)));
+  const flat = drawToImage(fw, fh, (ctx) => (pose ? drawFigure(ctx, 0, KEY_FIGURE, pose, build) : drawDive(ctx, 0, KEY_FIGURE, i, build)));
   const view: View = pose?.view === 'front' ? 'front' : pose?.view === 'back' ? 'back' : 'side';
   return { flat, view };
 }
@@ -186,12 +186,13 @@ const EVENTS: Record<string, Record<number, string[]>> = {
 };
 
 /** The generated stand-in base character: every game animation, split into layers, in key colours. */
-export function placeholderTemplate(p: Project, name = 'Standard build (placeholder)'): Template {
+export function placeholderTemplate(p: Project, name = 'Standard build (placeholder)', build: 'male' | 'female' = 'male'): Template {
   const t: Template = {
     id: uid('tpl_'),
     name,
     placeholder: true,
-    description: 'Generated stand-in. Import your own layers to replace it.',
+    ...(build === 'female' ? { presentation: 'female' as const } : {}),
+    description: build === 'female' ? 'Generated female stand-in (PLACEHOLDER). Import your own layers to replace it.' : 'Generated stand-in. Import your own layers to replace it.',
     layerOrder: [...DEFAULT_LAYER_ORDER],
     hiddenLayers: [],
     animations: {},
@@ -202,7 +203,7 @@ export function placeholderTemplate(p: Project, name = 'Standard build (placehol
     const fh = PLAYER_FRAME.height;
     const frames: Frame[] = [];
     for (let i = 0; i < def.frames; i++) {
-      const { flat, view } = drawStandInFrame(def.name, i, fw, fh);
+      const { flat, view } = drawStandInFrame(def.name, i, fw, fh, build);
       let frame: Frame = { id: uid('f_'), view, layers: splitStandIn(p, flat), events: EVENTS[def.name]?.[i] ?? [], points: {} };
       frame = withAutoPoints(p, frame, flat, true);
       frames.push(frame);
@@ -424,7 +425,7 @@ export function rebuildStandIn(p: Project, t: Template): number {
     if (!a || a.variantOf) continue;
     a.frames.forEach((f, i) => {
       if (i >= def.frames) return;
-      const { flat } = drawStandInFrame(def.name, i, a.frameW, a.frameH);
+      const { flat } = drawStandInFrame(def.name, i, a.frameW, a.frameH, t.presentation === 'female' ? 'female' : 'male');
       f.layers = splitStandIn(p, flat);
       // Refresh the guessed hand and ball points (earlier guesses could land on the chest).
       const g = autoPoints(p, flat).points;
