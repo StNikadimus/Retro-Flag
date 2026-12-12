@@ -1490,8 +1490,11 @@ body,
 .staff-card { overflow: visible; }
 
 /* Tutorial message: smaller before the snap, a small corner chip while the play is live. */
-.tut { width: min(420px, 62%); padding: 6px 10px; font-size: 8px; gap: 2px 8px; }
-.tut-step { font-size: 10px; }
+/* Compact tutorial strip in the top-left corner, so it covers as little of the field as possible. */
+.tut { left: max(8px, env(safe-area-inset-left)); top: calc(max(8px, env(safe-area-inset-top)) + 38px); transform: none; width: auto; max-width: min(300px, 38%); padding: 3px 7px; font-size: 7px; line-height: 1.5; gap: 1px 6px; border-width: 2px; box-shadow: none; background: rgba(16, 24, 32, 0.72); }
+.tut-step { font-size: 8px; }
+.tut.done { animation: tut-pop-corner 0.4s ease-out; }
+@keyframes tut-pop-corner { from { transform: scale(1.08); } }
 .tut.live { left: max(10px, env(safe-area-inset-left)); transform: none; width: auto; max-width: 40%; padding: 4px 8px; opacity: 0.9; }
 .tut.live .tut-text { display: none; }
 .tut.live .tut-step { grid-row: auto; font-size: 8px; }
