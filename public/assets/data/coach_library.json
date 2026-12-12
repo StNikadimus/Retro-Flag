@@ -1,0 +1,101 @@
+{
+  "format": "retro-flag-coach-library",
+  "version": 1,
+  "exportedAt": "2026-12-12T14:51:48.708Z",
+  "coaches": [
+    {
+      "id": "coach_25an11t26m",
+      "firstName": "Matija",
+      "lastName": "Klančar",
+      "nickname": "",
+      "presentation": "male",
+      "nationality": "Slovenija",
+      "bio": "",
+      "look": {
+        "skin": "#c68a5c",
+        "hair": "#3b2516",
+        "hairStyle": "short",
+        "facialHair": "moustache",
+        "outfit": "#1a1a1a",
+        "accessory": "whistle"
+      },
+      "portrait": null,
+      "roles": [
+        "HC",
+        "OC",
+        "DC"
+      ],
+      "stars": 4,
+      "ceiling": 5,
+      "growth": "fast",
+      "philosophy": "offense",
+      "traits": [
+        "motivator",
+        "calm"
+      ],
+      "offenseStyle": "creative",
+      "defenseStyle": "zone",
+      "specialties": [
+        {
+          "id": "overallDevelopment",
+          "level": 4
+        },
+        {
+          "id": "leadership",
+          "level": 4
+        },
+        {
+          "id": "qbDevelopment",
+          "level": 4
+        }
+      ]
+    },
+    {
+      "id": "coach_waa4peydw7",
+      "firstName": "Iza",
+      "lastName": "Cvetko",
+      "nickname": "",
+      "presentation": "female",
+      "nationality": "Slovenija",
+      "bio": "",
+      "look": {
+        "skin": "#c68a5c",
+        "hair": "#7a4a22",
+        "hairStyle": "long",
+        "facialHair": "none",
+        "outfit": "#1a1a1a",
+        "accessory": "none"
+      },
+      "portrait": null,
+      "roles": [
+        "HC",
+        "OC",
+        "DC"
+      ],
+      "stars": 3,
+      "ceiling": 5,
+      "growth": "fast",
+      "philosophy": "balanced",
+      "traits": [
+        "motivator",
+        "innovator"
+      ],
+      "offenseStyle": "pass",
+      "defenseStyle": "ballhawk",
+      "specialties": [
+        {
+          "id": "balancedTraining",
+          "level": 4
+        },
+        {
+          "id": "offensiveAwareness",
+          "level": 5
+        },
+        {
+          "id": "coverage",
+          "level": 4
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,549 @@
+{
+  "format": "retro-flag-player-pool",
+  "version": 1,
+  "exportedAt": "2026-12-12T14:51:48.708Z",
+  "ratingMax": 99,
+  "players": [
+    {
+      "id": "pl_0y6ltqze74",
+      "firstName": "Max Š.",
+      "lastName": "Xavier",
+      "number": 22,
+      "position": "WR",
+      "archetype": "Speedster",
+      "potential": 74,
+      "attrs": {
+        "speed": {
+          "cur": 59,
+          "max": 77
+        },
+        "acceleration": {
+          "cur": 50,
+          "max": 62
+        },
+        "agility": {
+          "cur": 55,
+          "max": 67
+        },
+        "catching": {
+          "cur": 59,
+          "max": 71
+        },
+        "throwing": {
+          "cur": 22,
+          "max": 38
+        },
+        "throwPower": {
+          "cur": 45,
+          "max": 60
+        },
+        "awareness": {
+          "cur": 59,
+          "max": 71
+        },
+        "flagPulling": {
+          "cur": 59,
+          "max": 71
+        },
+        "stamina": {
+          "cur": 70,
+          "max": 82
+        },
+        "dipping": {
+          "cur": 31,
+          "max": 39
+        }
+      },
+      "portrait": "assets/sprites/portraits/pool/pl_0y6ltqze74.png"
+    },
+    {
+      "id": "pl_cpkm3ujj59",
+      "firstName": "Max Koncilj",
+      "lastName": "",
+      "number": 20,
+      "position": "RB",
+      "archetype": "Balanced",
+      "potential": 74,
+      "attrs": {
+        "speed": {
+          "cur": 75,
+          "max": 90
+        },
+        "acceleration": {
+          "cur": 72,
+          "max": 91
+        },
+        "agility": {
+          "cur": 37,
+          "max": 47
+        },
+        "catching": {
+          "cur": 21,
+          "max": 49
+        },
+        "throwing": {
+          "cur": 8,
+          "max": 26
+        },
+        "throwPower": {
+          "cur": 9,
+          "max": 25
+        },
+        "awareness": {
+          "cur": 18,
+          "max": 38
+        },
+        "flagPulling": {
+          "cur": 24,
+          "max": 49
+        },
+        "stamina": {
+          "cur": 70,
+          "max": 82
+        },
+        "dipping": {
+          "cur": 55,
+          "max": 67
+        }
+      },
+      "portrait": "assets/sprites/portraits/pool/pl_cpkm3ujj59.png"
+    },
+    {
+      "id": "pl_rpveaqk1bk",
+      "firstName": "Irenej",
+      "lastName": "Starin",
+      "number": 11,
+      "position": "WR",
+      "archetype": "Balanced",
+      "potential": 74,
+      "attrs": {
+        "speed": {
+          "cur": 45,
+          "max": 71
+        },
+        "acceleration": {
+          "cur": 40,
+          "max": 62
+        },
+        "agility": {
+          "cur": 61,
+          "max": 76
+        },
+        "catching": {
+          "cur": 69,
+          "max": 77
+        },
+        "throwing": {
+          "cur": 42,
+          "max": 78
+        },
+        "throwPower": {
+          "cur": 50,
+          "max": 62
+        },
+        "awareness": {
+          "cur": 66,
+          "max": 83
+        },
+        "flagPulling": {
+          "cur": 47,
+          "max": 64
+        },
+        "stamina": {
+          "cur": 70,
+          "max": 82
+        },
+        "dipping": {
+          "cur": 55,
+          "max": 67
+        }
+      },
+      "portrait": "assets/sprites/portraits/pool/pl_rpveaqk1bk.png"
+    },
+    {
+      "id": "pl_ralyn7s2sz",
+      "firstName": "Lovro",
+      "lastName": "Herič",
+      "number": 12,
+      "position": "SLOT",
+      "archetype": "Balanced",
+      "potential": 74,
+      "attrs": {
+        "speed": {
+          "cur": 59,
+          "max": 71
+        },
+        "acceleration": {
+          "cur": 50,
+          "max": 62
+        },
+        "agility": {
+          "cur": 45,
+          "max": 67
+        },
+        "catching": {
+          "cur": 45,
+          "max": 57
+        },
+        "throwing": {
+          "cur": 27,
+          "max": 41
+        },
+        "throwPower": {
+          "cur": 30,
+          "max": 51
+        },
+        "awareness": {
+          "cur": 48,
+          "max": 71
+        },
+        "flagPulling": {
+          "cur": 43,
+          "max": 71
+        },
+        "stamina": {
+          "cur": 51,
+          "max": 67
+        },
+        "dipping": {
+          "cur": 38,
+          "max": 59
+        }
+      },
+      "portrait": "assets/sprites/portraits/pool/pl_ralyn7s2sz.png"
+    },
+    {
+      "id": "pl_xjpk9oa49p",
+      "firstName": "Miha",
+      "lastName": "Korošec",
+      "number": 16,
+      "position": "CB",
+      "archetype": "Balanced",
+      "potential": 74,
+      "attrs": {
+        "speed": {
+          "cur": 36,
+          "max": 58
+        },
+        "acceleration": {
+          "cur": 31,
+          "max": 62
+        },
+        "agility": {
+          "cur": 44,
+          "max": 61
+        },
+        "catching": {
+          "cur": 31,
+          "max": 57
+        },
+        "throwing": {
+          "cur": 3,
+          "max": 21
+        },
+        "throwPower": {
+          "cur": 3,
+          "max": 20
+        },
+        "awareness": {
+          "cur": 20,
+          "max": 71
+        },
+        "flagPulling": {
+          "cur": 58,
+          "max": 81
+        },
+        "stamina": {
+          "cur": 39,
+          "max": 59
+        },
+        "dipping": {
+          "cur": 36,
+          "max": 60
+        }
+      },
+      "portrait": "assets/sprites/portraits/pool/pl_xjpk9oa49p.png"
+    },
+    {
+      "id": "pl_l4iq5conp2",
+      "firstName": "Bruno J.",
+      "lastName": "Šimac",
+      "number": 30,
+      "position": "C",
+      "archetype": "Balanced",
+      "potential": 74,
+      "attrs": {
+        "speed": {
+          "cur": 32,
+          "max": 57
+        },
+        "acceleration": {
+          "cur": 24,
+          "max": 39
+        },
+        "agility": {
+          "cur": 38,
+          "max": 52
+        },
+        "catching": {
+          "cur": 87,
+          "max": 99
+        },
+        "throwing": {
+          "cur": 15,
+          "max": 25
+        },
+        "throwPower": {
+          "cur": 15,
+          "max": 22
+        },
+        "awareness": {
+          "cur": 59,
+          "max": 71
+        },
+        "flagPulling": {
+          "cur": 59,
+          "max": 88
+        },
+        "stamina": {
+          "cur": 40,
+          "max": 82
+        },
+        "dipping": {
+          "cur": 15,
+          "max": 45
+        }
+      },
+      "portrait": "assets/sprites/portraits/pool/pl_l4iq5conp2.png"
+    },
+    {
+      "id": "pl_25dl1tmi8v",
+      "firstName": "Žan",
+      "lastName": "Šinkovec",
+      "number": 13,
+      "position": "SLOT",
+      "archetype": "Balanced",
+      "potential": 74,
+      "attrs": {
+        "speed": {
+          "cur": 40,
+          "max": 53
+        },
+        "acceleration": {
+          "cur": 25,
+          "max": 45
+        },
+        "agility": {
+          "cur": 55,
+          "max": 67
+        },
+        "catching": {
+          "cur": 22,
+          "max": 71
+        },
+        "throwing": {
+          "cur": 9,
+          "max": 47
+        },
+        "throwPower": {
+          "cur": 7,
+          "max": 42
+        },
+        "awareness": {
+          "cur": 0,
+          "max": 71
+        },
+        "flagPulling": {
+          "cur": 26,
+          "max": 71
+        },
+        "stamina": {
+          "cur": 46,
+          "max": 82
+        },
+        "dipping": {
+          "cur": 29,
+          "max": 67
+        }
+      },
+      "portrait": "assets/sprites/portraits/pool/pl_25dl1tmi8v.png"
+    },
+    {
+      "id": "pl_m19da7pe5t",
+      "firstName": "Nik",
+      "lastName": "Žlender",
+      "number": 28,
+      "position": "QB",
+      "archetype": "Balanced",
+      "potential": 74,
+      "attrs": {
+        "speed": {
+          "cur": 47,
+          "max": 59
+        },
+        "acceleration": {
+          "cur": 23,
+          "max": 44
+        },
+        "agility": {
+          "cur": 34,
+          "max": 55
+        },
+        "catching": {
+          "cur": 34,
+          "max": 71
+        },
+        "throwing": {
+          "cur": 74,
+          "max": 99
+        },
+        "throwPower": {
+          "cur": 74,
+          "max": 91
+        },
+        "awareness": {
+          "cur": 75,
+          "max": 99
+        },
+        "flagPulling": {
+          "cur": 40,
+          "max": 60
+        },
+        "stamina": {
+          "cur": 47,
+          "max": 82
+        },
+        "dipping": {
+          "cur": 28,
+          "max": 67
+        }
+      },
+      "portrait": "assets/sprites/portraits/pool/pl_m19da7pe5t.png"
+    },
+    {
+      "id": "pl_ugqopds6zi",
+      "firstName": "Yancuba",
+      "lastName": "Susso",
+      "number": 17,
+      "position": "R",
+      "archetype": "Balanced",
+      "potential": 74,
+      "attrs": {
+        "speed": {
+          "cur": 59,
+          "max": 71
+        },
+        "acceleration": {
+          "cur": 50,
+          "max": 62
+        },
+        "agility": {
+          "cur": 38,
+          "max": 67
+        },
+        "catching": {
+          "cur": 35,
+          "max": 71
+        },
+        "throwing": {
+          "cur": 5,
+          "max": 28
+        },
+        "throwPower": {
+          "cur": 5,
+          "max": 29
+        },
+        "awareness": {
+          "cur": 32,
+          "max": 50
+        },
+        "flagPulling": {
+          "cur": 29,
+          "max": 52
+        },
+        "stamina": {
+          "cur": 35,
+          "max": 58
+        },
+        "dipping": {
+          "cur": 26,
+          "max": 47
+        }
+      },
+      "portrait": "assets/sprites/portraits/pool/pl_ugqopds6zi.png"
+    },
+    {
+      "id": "pl_b46vus5e0r",
+      "firstName": "Norman",
+      "lastName": "Tweaker",
+      "number": 14,
+      "position": "SLOT",
+      "archetype": "Balanced",
+      "potential": 74,
+      "attrs": {
+        "speed": {
+          "cur": 43,
+          "max": 61
+        },
+        "acceleration": {
+          "cur": 31,
+          "max": 54
+        },
+        "agility": {
+          "cur": 29,
+          "max": 48
+        },
+        "catching": {
+          "cur": 48,
+          "max": 61
+        },
+        "throwing": {
+          "cur": 13,
+          "max": 33
+        },
+        "throwPower": {
+          "cur": 13,
+          "max": 28
+        },
+        "awareness": {
+          "cur": 26,
+          "max": 48
+        },
+        "flagPulling": {
+          "cur": 31,
+          "max": 55
+        },
+        "stamina": {
+          "cur": 39,
+          "max": 59
+        },
+        "dipping": {
+          "cur": 31,
+          "max": 52
+        }
+      },
+      "portrait": "assets/sprites/portraits/pool/pl_b46vus5e0r.png"
+    }
+  ],
+  "teams": [
+    {
+      "id": "team_xrri3xtdw9",
+      "name": "Domžale Tigers",
+      "abbr": "DOŽ",
+      "colors": {
+        "primary": "#f47b20",
+        "secondary": "#1a1a1a"
+      }
+    },
+    {
+      "id": "team_j86bof0i03",
+      "name": "Velenje Black Miners",
+      "abbr": "VBM",
+      "colors": {
+        "primary": "#ffd23f",
+        "secondary": "#1a1a1a",
+        "accent": "#6b2fa0"
+      }
+    }
+  ]
+}
