@@ -1,8 +1,9 @@
+import { autoDraftStage, gameOverall } from '../../core/exporter';
 import { useState } from 'react';
 import { POSITIONS } from '../../core/defaults';
 import { kitTeamOf, playerUniform, renderPortrait } from '../../core/render';
 import { store } from '../../core/store';
-import type { AttrKey, Player, Uniform } from '../../core/types';
+import type { AttrKey, Player, Project, Uniform } from '../../core/types';
 import { ATTRIBUTES } from '../../core/types';
 import { fullName, useCurrent } from '../common';
 import { Icon } from '../icons';
@@ -397,6 +398,7 @@ export function PlayerWizard() {
                   </div>
                 ))}
               </div>
+              <DraftStagePicker p={p} pl={pl} onChange={(v) => set((x) => void (x.draftStage = v))} />
               <div className="cr-row2">
                 <Labeled label="Potential" hint="Overall ceiling">
                   <input className="cr-input" type="number" min={0} max={max} value={pl.potential} onChange={(e) => set((x) => void (x.potential = Math.max(0, Math.min(max, Number(e.target.value)))), 'pot')} />
@@ -534,7 +536,7 @@ export function PlayerWizard() {
                 <Card title="Accessories" step={4}>
                   <span className="cr-muted">{accs.length ? accs.join(', ') : 'None'}</span>
                 </Card>
-                <Card title={`Attributes, overall ${ovr}`} step={5}>
+                <Card title={`Attributes, overall ${ovr}, ${draftStageLabel(p, pl)}`} step={5}>
                   <div className="cr-mini-attrs">
                     {ATTRIBUTES.map(([k, label]) => (
                       <span key={k}>
@@ -575,5 +577,33 @@ function Card({ title, step, children }: { title: string; step: number; children
       </header>
       {children}
     </section>
+  );
+}
+
+const STAGE_NAMES = { 1: 'Elite', 2: 'Competitive', 3: 'Development' } as const;
+
+/** Short text for the review: the chosen draft stage, or the automatic one. */
+function draftStageLabel(p: Project, pl: Player): string {
+  return pl.draftStage ? `draft stage ${pl.draftStage} (${STAGE_NAMES[pl.draftStage]})` : `draft stage ${autoDraftStage(p, pl)} (auto)`;
+}
+
+/** Which career draft stage the player is offered in: automatic by overall, or fixed. */
+export function DraftStagePicker({ p, pl, onChange }: { p: Project; pl: Player; onChange: (v: 1 | 2 | 3 | null) => void }) {
+  const auto = autoDraftStage(p, pl);
+  const val = pl.draftStage ? String(pl.draftStage) : 'auto';
+  return (
+    <Group title="Draft stage" hint={`Game overall ${gameOverall(pl)}. Auto follows the draft tiers in Export Center.`}>
+      <Choices
+        value={val as 'auto'}
+        onChange={(v) => onChange(v === 'auto' ? null : (Number(v) as 1 | 2 | 3))}
+        cols={4}
+        options={[
+          { value: 'auto', label: 'Auto', sub: `Now stage ${auto}, ${STAGE_NAMES[auto].toLowerCase()}` },
+          { value: '1' as 'auto', label: 'Stage 1', sub: 'Elite' },
+          { value: '2' as 'auto', label: 'Stage 2', sub: 'Competitive' },
+          { value: '3' as 'auto', label: 'Stage 3', sub: 'Development' },
+        ]}
+      />
+    </Group>
   );
 }

@@ -1,4 +1,5 @@
-import { CAREER_CONFIG } from '../../src/game/career/config';
+import { ATTR_KEYS, CAREER_CONFIG } from '../../src/game/career/config';
+import { overallFrom } from '../../src/game/career/pool';
 import { PLAYER_ANIMS, PLAYER_FRAME, PORTRAIT_SIZE, playerAssetPath, portraitAssetPath } from '../../src/game/render/assetManifest';
 import { joinStrip, pixels, pngBase64 } from './images';
 import { clampProportions, kitTeamOf, renderFlag, renderFrame, renderFrameData, renderPortrait, resolveAnim, resolveFrames, rosterKit, teamUniform, transformPoint } from './render';
@@ -181,6 +182,18 @@ export function draftTiersOf(p: Project): { elite: number; competitive: number }
   return p.settings.draftTiers ?? { elite: st[0].minOverall, competitive: st[1].minOverall };
 }
 
+/** The overall the game uses for a player (weighted by position), from the current values. */
+export function gameOverall(pl: Player): number {
+  return overallFrom(pl.position, Object.fromEntries(ATTR_KEYS.map((k) => [k, pl.attrs[k as keyof typeof pl.attrs]?.cur ?? 50])) as Record<(typeof ATTR_KEYS)[number], number>);
+}
+
+/** Draft stage (1..3) the game puts a player in when none is chosen: by game overall and the draft tiers. */
+export function autoDraftStage(p: Project, pl: Player): 1 | 2 | 3 {
+  const t = draftTiersOf(p);
+  const o = gameOverall(pl);
+  return o >= t.elite ? 1 : o >= t.competitive ? 2 : 3;
+}
+
 export function buildPoolExport(p: Project): ExportFile[] {
   const files: ExportFile[] = [];
   const players = p.players.filter((pl) => !pl.unfinished);
@@ -205,6 +218,7 @@ export function buildPoolExport(p: Project): ExportFile[] {
       number: pl.number,
       position: pl.position,
       positions: [...new Set([pl.position, ...(pl.positions ?? [])])],
+      draftStage: pl.draftStage ?? null,
       archetype: pl.archetype,
       potential: pl.potential,
       attrs: pl.attrs,

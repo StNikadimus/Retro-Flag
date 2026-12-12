@@ -87,3 +87,21 @@ describe('draft tiers from the studio', () => {
     expect(pl.draftTiers!.elite).toBeGreaterThan(pl.draftTiers!.competitive);
   });
 });
+
+describe('draft stage chosen in the studio', () => {
+  it('overrides the overall-based stage', () => {
+    const pl = pool([player('a', 'WR', { v: 30 }), player('b', 'WR', { v: 90 })]);
+    (pl.players[0] as { draftStage: number | null }).draftStage = null;
+    const raw = pool([{ ...player('a', 'WR', { v: 30 }), draftStage: 1 }, { ...player('b', 'WR', { v: 90 }), draftStage: 3 }]);
+    expect(raw.players.map((p) => stageFor(p, raw))).toEqual([0, 2]);
+    expect(pl.players.map((p) => stageFor(p, pl))).toEqual([2, 0]);
+  });
+  it('ignores invalid values', () => {
+    const raw = pool([{ ...player('a', 'WR'), draftStage: 7 }]);
+    expect(raw.players[0].draftStage).toBeNull();
+  });
+  it('a player set to elite is never a free starter', () => {
+    const raw = pool(['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => ({ ...player(id, i === 0 ? 'QB' : 'WR', { v: 40 }), draftStage: i === 0 ? 1 : null })));
+    for (let seed = 1; seed < 20; seed++) expect(newCareer(raw, { name: 'T', abbr: 'T', color: '#fff' }, seed).roster).not.toContain('a');
+  });
+});

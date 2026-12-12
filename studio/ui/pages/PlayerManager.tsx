@@ -1,3 +1,4 @@
+import { autoDraftStage } from '../../core/exporter';
 import { useMemo, useState } from 'react';
 import { newPlayer, POSITIONS, SLOT_LABELS } from '../../core/defaults';
 import { kitTeamOf, playerUniform, renderFrame, renderPortrait } from '../../core/render';
@@ -254,6 +255,18 @@ function PlayerDetail({ pl }: { pl: Player }) {
         </Field>
         <Field label="Position">
           <Select value={pl.position} onChange={(v) => set((x) => void ((x.position = v), (x.positions = (x.positions ?? []).filter((o) => o !== v))))} options={[...new Set([...POSITIONS, pl.position])].map((v) => ({ value: v, label: v }))} />
+        </Field>
+        <Field label="Draft stage" tip="Which stage of the career draft this player is offered in. Auto uses the overall and the draft tiers in Export Center.">
+          <Select
+            value={pl.draftStage ? String(pl.draftStage) : 'auto'}
+            onChange={(v) => set((x) => void (x.draftStage = v === 'auto' ? null : (Number(v) as 1 | 2 | 3)))}
+            options={[
+              { value: 'auto', label: `Auto (now stage ${autoDraftStage(p, pl)})` },
+              { value: '1', label: 'Stage 1, elite' },
+              { value: '2', label: 'Stage 2, competitive' },
+              { value: '3', label: 'Stage 3, development' },
+            ]}
+          />
         </Field>
         <Field label="Also plays" tip="Other positions this player can play in career mode. Anywhere else they play out of position and perform worse.">
           <div className="pos-chips">

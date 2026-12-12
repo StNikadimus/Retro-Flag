@@ -14,6 +14,8 @@ const stages = () => CAREER_CONFIG.draft.stages;
 
 /** Which stage a player belongs to by overall, or -1 when no stage range holds him. */
 export function stageFor(p: PoolPlayer, pool?: PlayerPool): number {
+  // A stage chosen in the studio wins over the overall.
+  if (p.draftStage != null && p.draftStage >= 0 && p.draftStage < stages().length) return p.draftStage;
   const o = baseOverall(p);
   // Tier borders come from the studio export when set; otherwise CAREER_CONFIG.
   if (pool?.draftTiers) {

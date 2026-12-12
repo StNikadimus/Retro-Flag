@@ -152,14 +152,17 @@ export function chooseStarters(pool: PlayerPool, seed: number): PoolPlayer[] {
   const shuffled = [...pool.players].map((p) => ({ p, k: rng.next() })).sort((a, b) => a.k - b.k).map((x) => x.p);
   // Starters come from below the elite tier (set in the studio), so elite players stay in the draft.
   const maxStart = Math.min(cfg.startingMaxOverall, tiersOf(pool).elite - 1);
-  const eligible = shuffled.filter((p) => baseOverall(p) <= maxStart);
+  // A stage set in the studio decides: elite players are never free starters, lower stages always may be.
+  const canStart = (p: PoolPlayer) => (p.draftStage != null ? p.draftStage !== 0 : baseOverall(p) <= maxStart);
+  const eligible = shuffled.filter(canStart);
   // Not enough below the limit: fill from the lowest-rated of the rest.
-  const rest = shuffled.filter((p) => baseOverall(p) > maxStart).sort((a, b) => baseOverall(a) - baseOverall(b));
+  const rest = shuffled.filter((p) => !canStart(p)).sort((a, b) => baseOverall(a) - baseOverall(b));
   const candidates = [...eligible, ...rest];
   const out: PoolPlayer[] = [];
   for (const role of LINEUP_ROLES) {
     if (out.length >= cfg.startingPlayers) break;
-    const pick = ROLE_FIT[role].map((pos) => candidates.find((p) => (p.positions ?? [p.position]).includes(pos) && !out.includes(p))).find(Boolean);
+    // Fitting players come from below the elite range only; the others only fill up when too few are eligible.
+    const pick = ROLE_FIT[role].map((pos) => eligible.find((p) => (p.positions ?? [p.position]).includes(pos) && !out.includes(p))).find(Boolean);
     if (pick) out.push(pick);
   }
   for (const p of candidates) {

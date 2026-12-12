@@ -196,6 +196,8 @@ export interface Player {
   position: string;
   /** Other positions the player can also play (the main one is `position`). Missing on older projects. */
   positions?: string[];
+  /** Career draft stage this player is offered in (1 elite, 2 competitive, 3 development). Missing: by overall and the draft tiers. */
+  draftStage?: 1 | 2 | 3 | null;
   description: string;
   archetype: string;
   hand: 'right' | 'left';

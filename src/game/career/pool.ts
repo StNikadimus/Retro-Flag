@@ -14,6 +14,8 @@ export interface PoolPlayer {
   position: string;
   /** Every position the player can play, main position first (set in the studio). */
   positions: string[];
+  /** Draft stage chosen in the studio (0 elite, 1 competitive, 2 development), or null to go by overall. */
+  draftStage: number | null;
   archetype: string;
   /** 1..99 */
   potential: number;
@@ -83,6 +85,8 @@ export function sanitizePlayer(raw: unknown): PoolPlayer | null {
     number: Math.max(0, Math.min(99, Math.round(Number(r.number) || 0))),
     position,
     positions: [...new Set([position, ...extra])],
+    // Exported as 1..3; kept 0-based like the draft's stage index.
+    draftStage: r.draftStage === 1 || r.draftStage === 2 || r.draftStage === 3 ? r.draftStage - 1 : null,
     archetype: typeof r.archetype === 'string' ? r.archetype : '',
     potential: clampRating(r.potential, 60),
     attrs,
