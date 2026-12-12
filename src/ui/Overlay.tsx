@@ -10,7 +10,7 @@ function useUi(c: GameController): UiState {
   return useSyncExternalStore(c.store.subscribe, c.store.get);
 }
 
-const halfLabel = (h: number) => (h === 1 ? '1ST' : h === 2 ? '2ND' : 'OT');
+const periodLabel = (q: number) => (['1ST', '2ND', '3RD', '4TH'][q - 1] ?? 'OT');
 
 function Scorebug({ s, onPause }: { s: UiState; onPause: () => void }) {
   return (
@@ -26,7 +26,7 @@ function Scorebug({ s, onPause }: { s: UiState; onPause: () => void }) {
         <span className="tb-num">{s.awayScore}</span>
       </div>
       <div className="tb-clock">
-        {halfLabel(s.half)} HALF {s.clockText}
+        {periodLabel(s.half)} QTR {s.clockText}
       </div>
       <div className="tb-down">
         {s.downText} <span className="tb-dim">· {s.ballOnText}</span>

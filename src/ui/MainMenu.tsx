@@ -31,7 +31,7 @@ export function MainMenu({ controller }: { controller: GameController }) {
   const ovr = teamOverall(roster);
   const oppOvr = useMemo(() => awayDefenseOverall(), []);
   const avg = homeAverages(roster);
-  const half = Math.round(controller.rules.halfLengthSeconds / 60);
+  const quarter = Math.round(controller.rules.periodLengthSeconds / 60);
   const [leaving, setLeaving] = useState(false);
   const [modal, setModal] = useState<'roster' | 'help' | null>(null);
   const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
@@ -71,7 +71,7 @@ export function MainMenu({ controller }: { controller: GameController }) {
             VS
             <span className="ms-dot" style={{ background: opp.jersey }} />
           </div>
-          <div className="ms-sub">2 x {half} MIN HALVES</div>
+          <div className="ms-sub">{controller.rules.periods} x {quarter} MIN QUARTERS</div>
         </div>
         <div className="ms-team right">
           <div className="ms-label">AWAY</div>

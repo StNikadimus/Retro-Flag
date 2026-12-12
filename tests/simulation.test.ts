@@ -372,7 +372,14 @@ describe('reliability', () => {
     const match = new Match(DEFAULT_RULES, rng);
     let next: string = 'presnap';
     let plays = 0;
+    const quarters = new Set<number>();
+    let halftimes = 0;
     while (next !== 'final' && plays < 400) {
+      quarters.add(match.half);
+      if (next === 'halftime') {
+        halftimes++;
+        expect(match.half).toBe(2);
+      }
       if (next === 'presnap') {
         const fresh = new Simulation(DEFAULT_RULES, match.setupFor(PLAY_CALLS[plays % 5], plays + 3));
         botPlay(fresh, rng);
@@ -391,6 +398,9 @@ describe('reliability', () => {
     }
     console.log('final', match.homeScore, match.awayScore, 'plays', plays);
     expect(next).toBe('final');
-    expect(match.half).toBe(2);
+    expect(match.half).toBe(4);
+    // Four quarters, one halftime (after the 2nd).
+    expect([...quarters].sort()).toEqual([1, 2, 3, 4]);
+    expect(halftimes).toBe(1);
   });
 });

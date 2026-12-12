@@ -72,12 +72,12 @@ export class Match {
     private rng: Rng,
   ) {
     this.field = new Field(rules);
-    this.clock = rules.halfLengthSeconds;
+    this.clock = rules.periodLengthSeconds;
     this.startHomeDrive();
   }
 
   get isOver(): boolean {
-    return this.half > this.rules.halves;
+    return this.half > this.rules.periods;
   }
 
   startHomeDrive(): void {
@@ -94,9 +94,43 @@ export class Match {
     this.down = 1;
   }
 
+  /** After halftime: the first period of the second half. */
   startSecondHalf(): void {
-    this.half = 2;
-    this.clock = this.rules.halfLengthSeconds;
+    this.half = this.rules.halftimeAfter + 1;
+    this.clock = this.rules.periodLengthSeconds;
+  }
+
+  /** True when the game stops after period `q` (halftime or the end). */
+  private breaksAfter(q: number): boolean {
+    return q === this.rules.halftimeAfter || q >= this.rules.periods;
+  }
+
+  /** Game seconds left before the next stop (halftime or the end), across quarter breaks. */
+  private secondsToBreak(): number {
+    let t = this.clock;
+    for (let q = this.half; !this.breaksAfter(q); q++) t += this.rules.periodLengthSeconds;
+    return t;
+  }
+
+  /** Runs the clock; a quarter that ends without a break rolls into the next one. */
+  private spend(seconds: number): void {
+    let t = seconds;
+    while (t > this.clock && !this.breaksAfter(this.half)) {
+      t -= this.clock;
+      this.half++;
+      this.clock = this.rules.periodLengthSeconds;
+    }
+    this.clock = Math.max(0, this.clock - t);
+  }
+
+  /** What follows when the clock reaches 0: halftime, the end, or (between quarters) the next period. */
+  private atZero(next: NextStep): NextStep {
+    if (this.clock > 0) return next;
+    if (this.half >= this.rules.periods) return 'final';
+    if (this.half === this.rules.halftimeAfter) return 'halftime';
+    this.half++;
+    this.clock = this.rules.periodLengthSeconds;
+    return next;
   }
 
   tick(liveSeconds: number): void {
@@ -138,7 +172,7 @@ export class Match {
     const rules = this.rules;
     this.playCount++;
     const stopped = r.kind === 'incomplete' || r.kind === 'passClock' || r.kind === 'illegalRun';
-    this.clock = Math.max(0, this.clock - (stopped ? rules.runoffAfterIncomplete : rules.runoffAfterPlay));
+    this.spend(stopped ? rules.runoffAfterIncomplete : rules.runoffAfterPlay);
 
     if (this.conversion) {
       const conv = this.conversion;
@@ -197,7 +231,7 @@ export class Match {
   }
 
   private finish(o: PlayOutcome): PlayOutcome {
-    if (this.clock <= 0 && o.next !== 'conversion') o.next = this.half >= this.rules.halves ? 'final' : 'halftime';
+    if (o.next !== 'conversion') o.next = this.atZero(o.next);
     return o;
   }
 
@@ -267,10 +301,12 @@ export class Match {
     let plays = 0;
     let time = 0;
     let outcome: 'td' | 'int' | 'downs' | 'clock' = 'downs';
+    // A drive can run over a quarter break; it only stops at halftime or the end.
+    const budget = this.secondsToBreak();
     for (;;) {
       plays++;
       time += r.cpuSecondsPerPlay;
-      const adj = defense?.play({ down, toGo: Math.max(0, line - pos), toGoal: len - pos, clock: this.clock - time }) ?? { stop: 0, int: 0, gain: 1, big: 0 };
+      const adj = defense?.play({ down, toGo: Math.max(0, line - pos), toGoal: len - pos, clock: budget - time }) ?? { stop: 0, int: 0, gain: 1, big: 0 };
       const roll = this.rng.next();
       if (roll < 0.06 - 0.03 * s + adj.int) {
         outcome = 'int';
@@ -285,7 +321,7 @@ export class Match {
         outcome = 'td';
         break;
       }
-      if (time >= this.clock) {
+      if (time >= budget) {
         outcome = 'clock';
         break;
       }
@@ -300,7 +336,7 @@ export class Match {
         break;
       }
     }
-    this.clock = Math.max(0, this.clock - time);
+    this.spend(time);
     defense?.end(outcome, plays);
     const away = this.awayName.toUpperCase();
     const yards = Math.round(Math.min(pos, len) - r.possessionStartYard);
@@ -325,7 +361,7 @@ export class Match {
     }
     this.startHomeDrive();
     let next: NextStep = 'presnap';
-    if (this.clock <= 0) next = this.half >= r.halves ? 'final' : 'halftime';
+    next = this.atZero(next);
     return { title, lines, tone, next, outcome, plays };
   }
 }

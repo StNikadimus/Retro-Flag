@@ -19,8 +19,9 @@ export interface PlayContext {
   /** Yards to the line to gain. */
   toGo: number;
   toGoal: number;
-  /** Seconds left in the half. */
+  /** Seconds left in the period. */
   clock: number;
+  /** Current period (quarter), 1..4. */
   half: number;
   /** Your score minus theirs. */
   scoreDiff: number;
@@ -85,7 +86,7 @@ function situationFit(depth: 'short' | 'medium' | 'deep', ctx: PlayContext): num
   if (ctx.conversion || ctx.toGoal <= 12) fit = depth === 'deep' ? 0.1 : depth === 'short' ? 0.9 : 0.7;
   else if (ctx.toGo >= 12) fit = depth === 'deep' ? 1 : depth === 'medium' ? 0.7 : 0.3;
   else if (ctx.toGo <= 4) fit = depth === 'short' ? 1 : depth === 'medium' ? 0.6 : 0.2;
-  if (ctx.half >= 2 && ctx.clock < 60 && ctx.scoreDiff < 0 && depth === 'deep') fit += 0.3;
+  if (ctx.half >= 4 && ctx.clock < 60 && ctx.scoreDiff < 0 && depth === 'deep') fit += 0.3;
   return fit;
 }
 

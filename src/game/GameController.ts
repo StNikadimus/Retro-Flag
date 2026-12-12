@@ -88,7 +88,7 @@ export class GameController {
       homeScore: 0,
       awayScore: 0,
       half: 1,
-      clockText: formatClock(rules.halfLengthSeconds),
+      clockText: formatClock(rules.periodLengthSeconds),
       downText: '',
       ballOnText: '',
       playNames: PLAY_CALLS.map((p) => p.name),
@@ -473,7 +473,7 @@ export class GameController {
       }
       const l = this.tutorial.lesson!;
       this.match.startHomeDrive();
-      this.match.clock = this.rules.halfLengthSeconds;
+      this.match.clock = this.rules.periodLengthSeconds;
       if (l.yardsToGoal) {
         const goal = this.match.field.attackGoal('home');
         this.match.los = goal - this.match.field.dir('home') * l.yardsToGoal;

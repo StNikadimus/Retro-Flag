@@ -36,8 +36,12 @@ export interface RulesConfig {
   /** Points awarded to the defense for returning a conversion interception. */
   conversionReturnPoints: number;
   conversions: ConversionOption[];
-  halves: number;
-  halfLengthSeconds: number;
+  /** Periods in a game (4 quarters). */
+  periods: number;
+  /** Length of one period in game seconds. */
+  periodLengthSeconds: number;
+  /** Halftime comes after this period; the other period breaks just reset the clock. */
+  halftimeAfter: number;
   /** Game seconds that pass per real second during a live play. */
   liveClockScale: number;
   runoffAfterPlay: number;
@@ -69,8 +73,9 @@ export const DEFAULT_RULES: RulesConfig = {
     { points: 1, distance: 5, label: '1 PT (5 YD)' },
     { points: 2, distance: 12, label: '2 PT (12 YD)' },
   ],
-  halves: 2,
-  halfLengthSeconds: 480,
+  periods: 4,
+  periodLengthSeconds: 120,
+  halftimeAfter: 2,
   liveClockScale: 1,
   runoffAfterPlay: 15,
   runoffAfterIncomplete: 6,
