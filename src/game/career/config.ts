@@ -148,9 +148,13 @@ export const CAREER_CONFIG = {
 
   levels: {
     maxLevel: 20,
-    /** XP needed to go from level n to n+1: base * growth^(n-1), rounded. */
-    base: 60,
-    growth: 1.18,
+    /**
+     * XP needed to go from level n to n+1: base * growth^(n-1), rounded.
+     * Tuned so upgrades are regular but not automatic: a typical game gives
+     * 60-120 XP, so early on 2-3 of the 5 starters level up per game, later 1-2.
+     */
+    base: 110,
+    growth: 1.12,
     pointsPerLevel: 2,
   },
 

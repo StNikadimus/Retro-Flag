@@ -1,5 +1,8 @@
 import { attrValue } from './career';
+import { ATTR_KEYS, OVERALL_WEIGHTS, POSITION_GROUP } from './config';
 import { CAREER_CONFIG, type AttrKey } from './config';
+import type { Career } from './types';
+import type { PlayerPool } from './pool';
 import type { PoolPlayer } from './pool';
 import type { PlayerStats } from './stats';
 import type { PlayerProgress } from './types';
@@ -85,4 +88,26 @@ export function applyUpgrade(p: PoolPlayer, prog: PlayerProgress, k: AttrKey): P
   const c = canUpgrade(p, prog, k);
   if (!c.ok) throw new Error(c.reason);
   return { ...prog, points: prog.points - c.cost, upgrades: { ...prog.upgrades, [k]: (prog.upgrades[k] ?? 0) + 1 } };
+}
+
+/** True when the player can spend points on at least one attribute right now. */
+export function canUpgradeAny(p: PoolPlayer, prog: PlayerProgress | undefined): boolean {
+  return ATTR_KEYS.some((k) => canUpgrade(p, prog, k).ok);
+}
+
+/** Roster players who can be upgraded, lineup first: the after-game upgrade screen shows them in this order. */
+export function upgradeQueue(c: Career, pool: PlayerPool): string[] {
+  const inLineup = new Set(Object.values(c.lineup));
+  return c.roster
+    .filter((id) => {
+      const p = pool.players.find((x) => x.id === id);
+      return !!p && canUpgradeAny(p, c.progress[id]);
+    })
+    .sort((a, b) => Number(inLineup.has(b)) - Number(inLineup.has(a)));
+}
+
+/** The attributes that matter most for a player's position, most important first. */
+export function keyAttributes(p: PoolPlayer, count = 4): AttrKey[] {
+  const w = OVERALL_WEIGHTS[POSITION_GROUP[p.position] ?? 'receiver'];
+  return (Object.keys(w) as AttrKey[]).sort((a, b) => (w[b] ?? 0) - (w[a] ?? 0)).slice(0, count);
 }

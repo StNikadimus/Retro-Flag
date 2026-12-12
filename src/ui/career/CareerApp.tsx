@@ -1,3 +1,5 @@
+import { UpgradeScreen } from './Upgrades';
+import { upgradeQueue } from '../../game/career/progression';
 import { useEffect, useState } from 'react';
 import { capInfo, careerOverall, findPlayer, lineupFilled, money, ownedPlayers, roleFitIndex } from '../../game/career/career';
 import { CAREER_CONFIG, LINEUP_LABELS, LINEUP_ROLES, type LineupRole } from '../../game/career/config';
@@ -42,6 +44,7 @@ export function CareerApp() {
 
 function StageScreen({ career, pool }: { career: Career; pool: PlayerPool }) {
   if (career.pendingReport) return <MatchReport career={career} pool={pool} />;
+  if (career.pendingUpgrades?.length) return <UpgradeScreen career={career} pool={pool} />;
   switch (career.stage) {
     case 'starters':
       return <Starters career={career} pool={pool} />;
@@ -571,8 +574,8 @@ function MatchReport({ career, pool }: { career: Career; pool: PlayerPool }) {
       </Box>
       )}
       <div className="rep-foot">
-        <span className="dim">Tap a player to spend upgrade points. Defensive stats come from the simulated opponent drives.</span>
-        <button className="mm-btn primary" onClick={() => careerStore.update((c) => ({ ...c, pendingReport: null }))}>
+        <span className="dim">Players with points to spend come next. Defensive stats come from the simulated opponent drives.</span>
+        <button className="mm-btn primary" onClick={() => careerStore.update((c) => ({ ...c, pendingReport: null, pendingUpgrades: upgradeQueue(c, pool) }))}>
           CONTINUE ▶
         </button>
       </div>

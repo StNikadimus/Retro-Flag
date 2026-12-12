@@ -93,6 +93,8 @@ export interface Career {
   matches: MatchRecord[];
   /** Post-match screen waiting to be seen (survives closing the app). */
   pendingReport: string | null;
+  /** Players still to see on the after-game upgrade screen, in order. Missing on older saves. */
+  pendingUpgrades?: string[];
   /** Players that were in the career but are missing from the current pool file. */
   missing: string[];
   /** Coaching staff by role (Coach Library ids; one coach may hold several roles). Missing on old saves. */

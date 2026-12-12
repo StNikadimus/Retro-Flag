@@ -1501,3 +1501,49 @@ body,
 .tut.live.done { animation: none; }
 .lineup-out { margin-left: 0.5em; font-style: normal; font-size: 0.8em; color: var(--bad); }
 .lineup-spot.out select { border-color: var(--bad); }
+
+/* After-game upgrade screen: one player, his key attributes as bars, one button per attribute. */
+.upg { gap: 0.7em; }
+.upg-title { display: flex; align-items: baseline; justify-content: center; gap: 0.6em; font-size: 1.6em; text-shadow: 0 3px 0 #000; letter-spacing: 0.04em; position: relative; text-transform: uppercase; }
+.upg-pos { color: var(--gold); }
+.upg-dash { opacity: 0.7; }
+.upg-count { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 0.4em; opacity: 0.75; letter-spacing: 0.1em; }
+.upg-body { display: grid; grid-template-columns: 1fr 1.15fr; gap: 1.2em; align-items: stretch; }
+.upg-info, .upg-attrs { display: flex; flex-direction: column; gap: 0.7em; }
+.upg-who { display: flex; gap: 0.9em; align-items: center; }
+.upg-face { flex: none; border: 3px solid var(--mm-line); border-radius: 4px; background: rgba(0, 0, 0, 0.25); line-height: 0; }
+.upg-facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55em; font-size: 0.9em; }
+.upg-facts b { margin-left: 0.4em; }
+.upg-k { display: block; font-size: 0.8em; letter-spacing: 0.08em; margin-bottom: 0.35em; }
+.upg-stars { display: flex; justify-content: space-around; text-align: center; margin-top: auto; }
+.upg-xp { border-top: 3px solid var(--mm-line); padding-top: 0.6em; }
+.upg-attr-head { display: flex; justify-content: space-between; font-size: 0.85em; margin-bottom: 0.3em; }
+.upg-val i { font-style: normal; opacity: 0.55; }
+.upg-bar { position: relative; height: 1.5em; background: #000; border: 2px solid #000; box-shadow: 0 0 0 2px var(--mm-line); }
+.upg-bar span { position: absolute; top: 0; bottom: 0; left: 0; }
+.upg-bar .cap { background: #6f6714; }
+.upg-bar .now { background: #d6cc19; transition: width 0.25s steps(4); }
+.upg-bar .next { background: #fff7a0; animation: upg-next 0.9s steps(2) infinite; }
+@keyframes upg-next { 50% { opacity: 0.25; } }
+.upg-attr.flash .upg-bar { box-shadow: 0 0 0 2px var(--good); }
+.upg-attr.flash .upg-val { color: var(--good); }
+.upg-all { align-self: flex-end; margin-top: auto; background: none; border: 0; color: inherit; font: inherit; font-size: 0.7em; opacity: 0.75; text-decoration: underline; cursor: pointer; padding: 0.2em; }
+.upg-buttons { display: flex; justify-content: center; gap: 0.8em; flex-wrap: wrap; }
+.upg-btn { min-width: 9.5em; padding: 0.7em 0.6em; display: flex; flex-direction: column; align-items: center; gap: 0.35em; font: inherit; color: inherit; background: none; border: 3px solid var(--mm-line); border-radius: 4px; box-shadow: 0 4px 0 #000; cursor: pointer; }
+.upg-btn small { font-size: 0.65em; opacity: 0.8; }
+.upg-btn:not(.off):hover { background: rgba(255, 255, 255, 0.1); }
+.upg-btn:not(.off):active { transform: translateY(3px); box-shadow: 0 1px 0 #000; }
+.upg-btn.off { background: rgba(0, 0, 0, 0.45); border-color: #222; color: rgba(255, 255, 255, 0.3); cursor: default; }
+.upg-foot { display: flex; align-items: center; justify-content: space-between; gap: 1em; font-size: 0.8em; }
+.upg-foot .mm-btn.primary { width: auto; padding: 0.4em 1.4em; }
+@media (max-width: 760px), (max-height: 420px) {
+  .upg { font-size: 0.8em; gap: 0.45em; }
+  .upg-title { font-size: 1.3em; }
+  .upg-body { gap: 0.7em; }
+  .upg-info, .upg-attrs { gap: 0.4em; }
+  .upg-bar { height: 1.1em; }
+  .upg-btn { min-width: 7.5em; padding: 0.45em; }
+}
+@media (prefers-reduced-motion: reduce) { .upg-bar .next { animation: none; } .upg-bar .now { transition: none; } }
+.upg-skip { font: inherit; font-size: 0.9em; color: inherit; background: none; border: 3px solid var(--mm-line); border-radius: 4px; padding: 0.6em 1em; cursor: pointer; opacity: 0.85; }
+.upg-skip:hover { opacity: 1; }
