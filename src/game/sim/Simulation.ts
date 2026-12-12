@@ -638,10 +638,10 @@ export class Simulation {
     for (const p of candidates) {
       b.attempted.add(p.id);
       const dd = dist(p.pos, b.pos);
-      const prox = (1 - 0.35 * (dd / reachOf(p)) ** 2) * (this.isAirborne(p) ? this.t.dive.catchFactor : 1);
+      const prox = (1 - c.edgePenalty * (dd / reachOf(p)) ** 2) * (this.isAirborne(p) ? this.t.dive.catchFactor : 1);
       const inBounds = p.pos.y >= 0 && p.pos.y <= this.field.width && p.pos.x >= 0 && p.pos.x <= this.field.length;
       if (p.team === this.setup.offense) {
-        let pc = c.base * p.attrs.catching * prox;
+        let pc = c.base * (c.floor + (1 - c.floor) * p.attrs.catching) * prox;
         const opp = this.nearestOpponent(p);
         if (opp) {
           const od = dist(opp.pos, p.pos);
@@ -682,6 +682,11 @@ export class Simulation {
       const pred = add(p.pos, scale(p.vel, t));
       const gap = dist(pred, b.target);
       if (gap <= this.t.pass.reachRadius * 0.85 || dist(p.pos, b.target) > dv.maxGap + this.t.pass.reachRadius) continue;
+      // No dive for a ball he can still get to by running (from his current speed, with his acceleration): he catches it on his feet.
+      const toBall = norm(sub(b.target, p.pos));
+      const v0 = Math.max(0, p.vel.x * toBall.x + p.vel.y * toBall.y);
+      const onFoot = Math.min(p.attrs.speed * t, v0 * t + 0.5 * p.attrs.accel * t * t) * dv.runReach;
+      if (dist(p.pos, b.target) - this.t.pass.reachRadius <= onFoot) continue;
       this.dived.add(p.id);
       if (!offense && !this.rng.chance(dv.defenderChance)) continue;
       const d = dist(p.pos, b.target);

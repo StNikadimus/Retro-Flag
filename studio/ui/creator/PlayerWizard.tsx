@@ -124,7 +124,31 @@ export function PlayerWizard() {
                 </div>
               </Group>
               <Group title="Position">
-                <Choices value={pl.position} onChange={(v) => set((x) => void (x.position = v))} cols={5} options={POSITIONS.map((v) => ({ value: v, label: v, sub: POSITION_NAMES[v] }))} />
+                <Choices
+                  value={pl.position}
+                  onChange={(v) => set((x) => void ((x.position = v), (x.positions = (x.positions ?? []).filter((o) => o !== v))))}
+                  cols={5}
+                  options={POSITIONS.map((v) => ({ value: v, label: v, sub: POSITION_NAMES[v] }))}
+                />
+              </Group>
+              <Group title="Also plays" hint="Optional. In career mode the player fits these spots too; anywhere else they play out of position and worse.">
+                <div className="cr-choices" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
+                  {POSITIONS.filter((v) => v !== pl.position).map((v) => {
+                    const on = (pl.positions ?? []).includes(v);
+                    return (
+                      <button
+                        key={v}
+                        type="button"
+                        aria-pressed={on}
+                        className={`cr-choice ${on ? 'on' : ''}`}
+                        onClick={() => set((x) => void (x.positions = on ? (x.positions ?? []).filter((o) => o !== v) : [...(x.positions ?? []), v]))}
+                      >
+                        <span className="cr-choice-label">{v}</span>
+                        <span className="cr-choice-sub">{POSITION_NAMES[v]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </Group>
               <Labeled label="Description" hint="Optional">
                 <textarea className="cr-input area" value={pl.description} onChange={(e) => set((x) => void (x.description = e.target.value), 'desc')} placeholder="Fast hands, loves the deep ball." />

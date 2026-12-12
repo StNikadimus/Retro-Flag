@@ -194,6 +194,8 @@ export interface Player {
   lastName: string;
   number: number;
   position: string;
+  /** Other positions the player can also play (the main one is `position`). Missing on older projects. */
+  positions?: string[];
   description: string;
   archetype: string;
   hand: 'right' | 'left';
@@ -315,6 +317,8 @@ export interface Palette {
 
 export interface Settings {
   ratingMax: number;
+  /** Career draft tiers by overall: elite from `elite`, competitive from `competitive`, the rest development. */
+  draftTiers?: { elite: number; competitive: number };
   keyColors: Record<SlotKey, KeyColor>;
   portraitSize: number;
   autosave: boolean;

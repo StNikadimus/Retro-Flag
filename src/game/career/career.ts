@@ -1,8 +1,8 @@
 import { Rng } from '../sim/rng';
 import { AWAY_DEFENSE, type RosterEntry } from '../sim/teams';
 import type { Attributes, DefenseRole, OffenseRole } from '../sim/types';
-import { ATTR_KEYS, CAREER_CONFIG, LINEUP_ROLES, ROLE_FIT, type AttrKey } from './config';
-import { baseOverall, ceilingOverall, overallFrom, playerName, type PlayerPool, type PoolPlayer } from './pool';
+import { ATTR_KEYS, CAREER_CONFIG, DEF_FIT, FIT_ATTRS, LINEUP_ROLES, POSITION_FIT, ROLE_FIT, type AttrKey, type LineupRole } from './config';
+import { baseOverall, ceilingOverall, overallFrom, playerName, type DraftTiers, type PlayerPool, type PoolPlayer } from './pool';
 import type { Career, PlayerProgress } from './types';
 
 /**
@@ -65,6 +65,27 @@ export function capInfo(c: Career): CapInfo {
   return { cap: c.salaryCap, total, remaining: round1(c.salaryCap - total) };
 }
 
+/** How well a player fits a spot: the best place of any of his positions in the spot's list (-1 = out of position). */
+export function fitIndex(p: Pick<PoolPlayer, 'position' | 'positions'>, fit: string[]): number {
+  const idx = (p.positions ?? [p.position]).map((pos) => fit.indexOf(pos)).filter((i) => i >= 0);
+  return idx.length ? Math.min(...idx) : -1;
+}
+export const fitFactor = (i: number): number => (i < 0 ? POSITION_FIT.outOfPosition : i === 0 ? POSITION_FIT.natural : i === 1 ? POSITION_FIT.close : POSITION_FIT.far);
+export const roleFitIndex = (p: Pick<PoolPlayer, 'position' | 'positions'>, role: LineupRole): number => fitIndex(p, ROLE_FIT[role]);
+
+/** Ratings with the fit multiplier applied to skills (out-of-position players perform worse). */
+export function fittedValues(v: Record<AttrKey, number>, factor: number): Record<AttrKey, number> {
+  if (factor === 1) return v;
+  const out = { ...v };
+  for (const k of FIT_ATTRS) out[k] = Math.max(1, Math.round(out[k] * factor));
+  return out;
+}
+
+/** Name shown in plays and messages (the last name; the first name when there is no last name). */
+export const fieldName = (p: Pick<PoolPlayer, 'firstName' | 'lastName'>): string => p.lastName || p.firstName || 'Player';
+
+export const tiersOf = (pool: PlayerPool): DraftTiers => pool.draftTiers ?? { elite: CAREER_CONFIG.draft.stages[0].minOverall, competitive: CAREER_CONFIG.draft.stages[1].minOverall };
+
 /** Best spot-by-spot lineup from the owned players. */
 export function autoLineup(c: Career, pool: PlayerPool): Career['lineup'] {
   const owned = ownedPlayers(c, pool);
@@ -75,7 +96,7 @@ export function autoLineup(c: Career, pool: PlayerPool): Career['lineup'] {
     const ranked = owned
       .filter((p) => !used.has(p.id))
       .map((p) => {
-        const idx = fit.indexOf(p.position);
+        const idx = fitIndex(p, fit);
         const fitScore = idx < 0 ? 0 : 30 - idx * 6;
         return { p, score: fitScore + careerOverall(p, c.progress[p.id]) };
       })
@@ -114,7 +135,8 @@ export function simOffense(c: Career, pool: PlayerPool): { entries: RosterEntry<
   const entries = LINEUP_ROLES.map((role) => {
     const p = findPlayer(pool, c.lineup[role]!)!;
     roleToId[role] = p.id;
-    return { role, number: p.number, name: p.lastName, attrs: toSimAttributes(attrValues(p, c.progress[p.id])) };
+    // A player in a spot he does not fit plays worse there.
+    return { role, number: p.number, name: fieldName(p), attrs: toSimAttributes(fittedValues(attrValues(p, c.progress[p.id]), fitFactor(roleFitIndex(p, role)))) };
   });
   return { entries, roleToId };
 }
@@ -128,14 +150,16 @@ export function chooseStarters(pool: PlayerPool, seed: number): PoolPlayer[] {
   const cfg = CAREER_CONFIG;
   const rng = new Rng(seed);
   const shuffled = [...pool.players].map((p) => ({ p, k: rng.next() })).sort((a, b) => a.k - b.k).map((x) => x.p);
-  const eligible = shuffled.filter((p) => baseOverall(p) <= cfg.startingMaxOverall);
+  // Starters come from below the elite tier (set in the studio), so elite players stay in the draft.
+  const maxStart = Math.min(cfg.startingMaxOverall, tiersOf(pool).elite - 1);
+  const eligible = shuffled.filter((p) => baseOverall(p) <= maxStart);
   // Not enough below the limit: fill from the lowest-rated of the rest.
-  const rest = shuffled.filter((p) => baseOverall(p) > cfg.startingMaxOverall).sort((a, b) => baseOverall(a) - baseOverall(b));
+  const rest = shuffled.filter((p) => baseOverall(p) > maxStart).sort((a, b) => baseOverall(a) - baseOverall(b));
   const candidates = [...eligible, ...rest];
   const out: PoolPlayer[] = [];
   for (const role of LINEUP_ROLES) {
     if (out.length >= cfg.startingPlayers) break;
-    const pick = ROLE_FIT[role].map((pos) => candidates.find((p) => p.position === pos && !out.includes(p))).find(Boolean);
+    const pick = ROLE_FIT[role].map((pos) => candidates.find((p) => (p.positions ?? [p.position]).includes(pos) && !out.includes(p))).find(Boolean);
     if (pick) out.push(pick);
   }
   for (const p of candidates) {
@@ -210,15 +234,49 @@ export function strengths(p: PoolPlayer, prog?: PlayerProgress): { best: AttrKey
  * Opponent defense for a career game or the tutorial: the game's built-in
  * defenders scaled by opponent strength (0..1). 0.5 plays like an exhibition game.
  */
-export function opponentDefense(strength: number): RosterEntry<DefenseRole>[] {
+/**
+ * An opponent's defense, built from Player Library players who are not on your
+ * roster: each spot takes a fitting position first; when nobody fits, someone
+ * plays out of position (and worse). `key` (the opponent's name) varies who
+ * plays for whom. Falls back to the built-in defense only when the library has
+ * no free players at all.
+ */
+export function libraryDefense(pool: PlayerPool | null | undefined, exclude: string[], key: string): RosterEntry<DefenseRole>[] | null {
+  const free = (pool?.players ?? []).filter((p) => !exclude.includes(p.id));
+  if (!free.length) return null;
+  const rng = new Rng(hashKey(key));
+  const jitter = new Map(free.map((p) => [p.id, rng.next() * 12]));
+  const used = new Set<string>();
+  return AWAY_DEFENSE.map((base) => {
+    const fit = DEF_FIT[base.role as keyof typeof DEF_FIT];
+    const score = (p: PoolPlayer) => {
+      const i = fitIndex(p, fit);
+      return (i < 0 ? 0 : 40 - i * 10) + baseOverall(p) * 0.5 + (jitter.get(p.id) ?? 0);
+    };
+    // Prefer players not used yet; a small library may have to repeat one.
+    const pick = [...free].sort((x, y) => Number(used.has(x.id)) - Number(used.has(y.id)) || score(y) - score(x))[0];
+    used.add(pick.id);
+    const v = fittedValues(Object.fromEntries(ATTR_KEYS.map((k) => [k, pick.attrs[k].cur])) as Record<AttrKey, number>, fitFactor(fitIndex(pick, fit)));
+    return { role: base.role, number: pick.number, name: fieldName(pick), attrs: toSimAttributes(v) };
+  });
+}
+
+function hashKey(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0 || 1;
+}
+
+/** The opponent's defense, scaled by its strength (0..1). Uses library players when there are free ones. */
+export function opponentDefense(strength: number, pool?: PlayerPool | null, exclude: string[] = [], key = 'opponent'): RosterEntry<DefenseRole>[] {
   const f = 0.8 + 0.4 * Math.max(0, Math.min(1, strength));
-  return AWAY_DEFENSE.map((e) => ({
+  return (libraryDefense(pool, exclude, key) ?? AWAY_DEFENSE).map((e) => ({
     ...e,
     attrs: { ...e.attrs, speed: e.attrs.speed * (0.9 + 0.1 * f), pulling: Math.min(1, e.attrs.pulling * f), awareness: Math.min(1, e.attrs.awareness * f) },
   }));
 }
 
 /** Tutorial opponents: slower defenders with weak flag pulls, so every lesson can be learned. */
-export function trainingDefense(): RosterEntry<DefenseRole>[] {
-  return AWAY_DEFENSE.map((e) => ({ ...e, attrs: { ...e.attrs, speed: e.attrs.speed * 0.78, accel: e.attrs.accel * 0.8, pulling: e.attrs.pulling * 0.45, awareness: e.attrs.awareness * 0.4 } }));
+export function trainingDefense(pool?: PlayerPool | null, exclude: string[] = []): RosterEntry<DefenseRole>[] {
+  return (libraryDefense(pool, exclude, 'training') ?? AWAY_DEFENSE).map((e) => ({ ...e, attrs: { ...e.attrs, speed: e.attrs.speed * 0.78, accel: e.attrs.accel * 0.8, pulling: e.attrs.pulling * 0.45, awareness: e.attrs.awareness * 0.4 } }));
 }

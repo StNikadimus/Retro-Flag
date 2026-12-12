@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { capInfo, careerOverall, findPlayer, lineupFilled, money, ownedPlayers } from '../../game/career/career';
+import { capInfo, careerOverall, findPlayer, lineupFilled, money, ownedPlayers, roleFitIndex } from '../../game/career/career';
 import { CAREER_CONFIG, LINEUP_LABELS, LINEUP_ROLES, type LineupRole } from '../../game/career/config';
 import { draftSummary, startDraft } from '../../game/career/draft';
 import { introLeague, nextOpponent } from '../../game/career/league';
@@ -209,19 +209,26 @@ function LineupEditor({ career, pool }: { career: Career; pool: PlayerPool }) {
     });
   return (
     <div className="lineup">
-      {LINEUP_ROLES.map((r) => (
-        <label key={r} className="lineup-spot">
-          <span>{LINEUP_LABELS[r].toUpperCase()}</span>
-          <select value={career.lineup[r] ?? ''} onChange={(e) => set(r, e.target.value)}>
-            {!career.lineup[r] && <option value="">Empty</option>}
-            {owned.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.position} {playerName(p)} ({careerOverall(p, career.progress[p.id])})
-              </option>
-            ))}
-          </select>
-        </label>
-      ))}
+      {LINEUP_ROLES.map((r) => {
+        const cur = career.lineup[r] ? findPlayer(pool, career.lineup[r]!) : undefined;
+        const out = cur ? roleFitIndex(cur, r) < 0 : false;
+        return (
+          <label key={r} className={`lineup-spot ${out ? 'out' : ''}`} title={out ? 'Out of position: this player does not play this spot and performs worse here.' : undefined}>
+            <span>
+              {LINEUP_LABELS[r].toUpperCase()}
+              {out && <em className="lineup-out">OUT OF POS</em>}
+            </span>
+            <select value={career.lineup[r] ?? ''} onChange={(e) => set(r, e.target.value)}>
+              {!career.lineup[r] && <option value="">Empty</option>}
+              {owned.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.positions.join('/')} {playerName(p)} ({careerOverall(p, career.progress[p.id])}){roleFitIndex(p, r) < 0 ? ' *' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        );
+      })}
     </div>
   );
 }

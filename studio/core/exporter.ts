@@ -1,3 +1,4 @@
+import { CAREER_CONFIG } from '../../src/game/career/config';
 import { PLAYER_ANIMS, PLAYER_FRAME, PORTRAIT_SIZE, playerAssetPath, portraitAssetPath } from '../../src/game/render/assetManifest';
 import { joinStrip, pixels, pngBase64 } from './images';
 import { clampProportions, kitTeamOf, renderFlag, renderFrame, renderFrameData, renderPortrait, resolveAnim, resolveFrames, rosterKit, teamUniform, transformPoint } from './render';
@@ -174,6 +175,12 @@ export const GAME_FRAME_H = PLAYER_FRAME.height;
  *   assets/sprites/portraits/pool/{playerId}.png each player's portrait in his chosen kit
  * Careers in the game refer to these players by id and never copy them.
  */
+/** Draft tier borders: the project's setting, or the game's defaults. */
+export function draftTiersOf(p: Project): { elite: number; competitive: number } {
+  const st = CAREER_CONFIG.draft.stages;
+  return p.settings.draftTiers ?? { elite: st[0].minOverall, competitive: st[1].minOverall };
+}
+
 export function buildPoolExport(p: Project): ExportFile[] {
   const files: ExportFile[] = [];
   const players = p.players.filter((pl) => !pl.unfinished);
@@ -190,12 +197,14 @@ export function buildPoolExport(p: Project): ExportFile[] {
     version: 1,
     exportedAt: new Date().toISOString(),
     ratingMax: p.settings.ratingMax,
+    draftTiers: draftTiersOf(p),
     players: players.map((pl) => ({
       id: pl.id,
       firstName: pl.firstName,
       lastName: pl.lastName,
       number: pl.number,
       position: pl.position,
+      positions: [...new Set([pl.position, ...(pl.positions ?? [])])],
       archetype: pl.archetype,
       potential: pl.potential,
       attrs: pl.attrs,

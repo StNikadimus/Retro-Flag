@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "types": ["vite/client", "node"], "noEmit": true, "allowImportingTsExtensions": true },
-  "include": ["studio", "src/game/render/figure.ts", "src/game/render/assetManifest.ts", "src/game/career/config.ts", "src/game/career/coaching/schema.ts", "src/ui/coach/CoachBust.tsx", "vite.studio.config.ts"]
+  "include": ["studio", "src/game/render/figure.ts", "src/game/render/assetManifest.ts", "src/game/career/config.ts", "src/game/career/pool.ts", "src/game/career/coaching/schema.ts", "src/ui/coach/CoachBust.tsx", "vite.studio.config.ts"]
 }

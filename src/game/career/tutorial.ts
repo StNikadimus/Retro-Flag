@@ -17,10 +17,10 @@ export interface Lesson {
 
 export const LESSONS: Lesson[] = [
   { id: 'move', title: 'MOVE', text: 'Touch to snap, then swipe up or down to move your player.', done: ['move'] },
+  { id: 'pass', title: 'PASS', text: 'As the QB, pull your finger back to aim, then let go to throw.', done: ['throw'] },
+  { id: 'catch', title: 'CATCH', text: 'Throw to an open receiver. They catch it when the ball reaches them.', done: ['catch'] },
   { id: 'dip', title: 'DIP', text: 'Hold your finger down to dip. Dipping protects your flags but uses energy.', done: ['dip'] },
   { id: 'spin', title: 'SPIN MOVE', text: 'Swipe forward (right) for a spin move. It shakes off a defender.', done: ['spin'] },
-  { id: 'pass', title: 'PASS', text: 'As the QB, pull your finger back to aim, then let go to throw.', done: ['throw'] },
-  { id: 'catch', title: 'CATCH', text: 'Throw to an open receiver. He catches it when the ball reaches him.', done: ['catch'] },
   { id: 'yac', title: 'RUN AFTER THE CATCH', text: 'After a catch you control the receiver. Drag up or down to steer, spin and dip past defenders to gain 3+ yards.', done: ['yac'] },
   { id: 'flags', title: 'FLAG PULLING', text: 'A play ends when a defender pulls the carrier\'s flag. On defense your team pulls flags for you. Run one more play.', done: ['playEnd'] },
   { id: 'td', title: 'TOUCHDOWN', text: 'You are close to the end zone. Get the ball across the goal line!', done: ['touchdown'], yardsToGoal: 10 },

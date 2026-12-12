@@ -10,7 +10,10 @@ export interface PoolPlayer {
   firstName: string;
   lastName: string;
   number: number;
+  /** Main position. */
   position: string;
+  /** Every position the player can play, main position first (set in the studio). */
+  positions: string[];
   archetype: string;
   /** 1..99 */
   potential: number;
@@ -31,6 +34,14 @@ export interface PlayerPool {
   teams: PoolTeam[];
   /** Why the pool is empty or partial, for the career screens. */
   problem: string | null;
+  /** Draft tier borders by overall, set in the studio. Missing: the CAREER_CONFIG defaults. */
+  draftTiers?: DraftTiers;
+}
+
+/** Lowest overall for the elite and the competitive draft stages; everything below is development. */
+export interface DraftTiers {
+  elite: number;
+  competitive: number;
 }
 
 export const POOL_PATH = 'assets/data/player_pool.json';
@@ -52,12 +63,26 @@ export function sanitizePlayer(raw: unknown): PoolPlayer | null {
     const cur = clampRating(a.cur, 50);
     attrs[k] = { cur, max: Math.max(cur, clampRating(a.max, cur)) };
   }
+  // A whole name typed into the first-name field ("Max Koncilj") is split, so the game never shows a stand-in name.
+  let first = typeof r.firstName === 'string' ? r.firstName.trim() : '';
+  let last = typeof r.lastName === 'string' ? r.lastName.trim() : '';
+  if (!last && first.includes(' ')) {
+    const i = first.lastIndexOf(' ');
+    last = first.slice(i + 1);
+    first = first.slice(0, i);
+  } else if (!last) {
+    last = first || 'Player';
+    first = '';
+  }
+  const position = typeof r.position === 'string' && r.position ? r.position.toUpperCase() : 'WR';
+  const extra = Array.isArray(r.positions) ? r.positions.filter((x): x is string => typeof x === 'string' && !!x).map((x) => x.toUpperCase()) : [];
   return {
     id: r.id,
-    firstName: typeof r.firstName === 'string' ? r.firstName : '',
-    lastName: typeof r.lastName === 'string' && r.lastName ? r.lastName : 'Player',
+    firstName: first,
+    lastName: last,
     number: Math.max(0, Math.min(99, Math.round(Number(r.number) || 0))),
-    position: typeof r.position === 'string' ? r.position.toUpperCase() : 'WR',
+    position,
+    positions: [...new Set([position, ...extra])],
     archetype: typeof r.archetype === 'string' ? r.archetype : '',
     potential: clampRating(r.potential, 60),
     attrs,
@@ -67,7 +92,7 @@ export function sanitizePlayer(raw: unknown): PoolPlayer | null {
 
 /** Reads a pool file's JSON. Duplicate ids keep the first record. */
 export function parsePool(json: unknown): PlayerPool {
-  const j = (json ?? {}) as { format?: string; players?: unknown[]; teams?: unknown[] };
+  const j = (json ?? {}) as { format?: string; players?: unknown[]; teams?: unknown[]; draftTiers?: Partial<DraftTiers> };
   if (j.format !== 'retro-flag-player-pool') return { players: [], teams: [], problem: 'The player pool file has an unknown format. Export it again from RETRO FLAG STUDIO.' };
   const seen = new Set<string>();
   const players: PoolPlayer[] = [];
@@ -89,7 +114,11 @@ export function parsePool(json: unknown): PlayerPool {
         colors: { primary: t.colors?.primary ?? '#e8702a', secondary: t.colors?.secondary ?? '#ffffff' },
       });
   }
-  return { players, teams, problem: players.length ? null : 'The player pool file has no players. Create players in RETRO FLAG STUDIO and export the Player Library.' };
+  const tiers = j.draftTiers;
+  const elite = tiers && typeof tiers.elite === 'number' ? clampRating(tiers.elite, 72) : null;
+  const comp = tiers && typeof tiers.competitive === 'number' ? clampRating(tiers.competitive, 58) : null;
+  const draftTiers = elite && comp ? { elite: Math.max(elite, comp + 1), competitive: Math.min(comp, elite - 1) } : undefined;
+  return { players, teams, draftTiers, problem: players.length ? null : 'The player pool file has no players. Create players in RETRO FLAG STUDIO and export the Player Library.' };
 }
 
 export async function loadPool(): Promise<PlayerPool> {

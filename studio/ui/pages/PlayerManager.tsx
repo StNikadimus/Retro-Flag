@@ -253,7 +253,19 @@ function PlayerDetail({ pl }: { pl: Player }) {
           <NumberInput value={pl.number} min={0} max={99} onChange={(v) => set((x) => void (x.number = v), 'num')} />
         </Field>
         <Field label="Position">
-          <Select value={pl.position} onChange={(v) => set((x) => void (x.position = v))} options={[...new Set([...POSITIONS, pl.position])].map((v) => ({ value: v, label: v }))} />
+          <Select value={pl.position} onChange={(v) => set((x) => void ((x.position = v), (x.positions = (x.positions ?? []).filter((o) => o !== v))))} options={[...new Set([...POSITIONS, pl.position])].map((v) => ({ value: v, label: v }))} />
+        </Field>
+        <Field label="Also plays" tip="Other positions this player can play in career mode. Anywhere else they play out of position and perform worse.">
+          <div className="pos-chips">
+            {POSITIONS.filter((v) => v !== pl.position).map((v) => {
+              const on = (pl.positions ?? []).includes(v);
+              return (
+                <button key={v} type="button" aria-pressed={on} className={`pos-chip ${on ? 'on' : ''}`} onClick={() => set((x) => void (x.positions = on ? (x.positions ?? []).filter((o) => o !== v) : [...(x.positions ?? []), v]))}>
+                  {v}
+                </button>
+              );
+            })}
+          </div>
         </Field>
         <Field label="Archetype">
           <Select value={pl.archetype} onChange={(v) => set((x) => void (x.archetype = v))} options={[...new Set([...ARCHETYPES, pl.archetype])].map((v) => ({ value: v, label: v }))} />

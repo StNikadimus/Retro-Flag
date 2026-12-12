@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
-import { buildCoachExport, buildPoolExport, buildRosterExport, DEFAULT_EXPORT, type ExportFile, type ExportOptions } from '../../core/exporter';
+import { buildCoachExport, buildPoolExport, buildRosterExport, DEFAULT_EXPORT, draftTiersOf, type ExportFile, type ExportOptions } from '../../core/exporter';
+import { ATTR_KEYS } from '../../../src/game/career/config';
+import { overallFrom } from '../../../src/game/career/pool';
 import { store } from '../../core/store';
 import { validate } from '../../core/validate';
 import { useCurrent } from '../common';
@@ -181,6 +183,7 @@ export function ExportCenter() {
               label={`${p.players.filter((x) => !x.unfinished).length} players`}
             />
           </Field>
+          <DraftTiersField />
           <Field label="Coach Library for career mode" tip="data/coach_library.json: every coach. Careers pick their HC, OC and DC from this file and keep their own progress.">
             <Toggle
               value={coachLib}
@@ -215,5 +218,42 @@ export function ExportCenter() {
         </Section>
       </aside>
     </div>
+  );
+}
+
+/** Draft tier borders for career mode, with how many finished players fall in each tier right now. */
+function DraftTiersField() {
+  const p = store.state.project;
+  const t = draftTiersOf(p);
+  const ovr = p.players
+    .filter((x) => !x.unfinished)
+    .map((pl) => ({ name: `${pl.firstName} ${pl.lastName}`.trim(), o: overallFrom(pl.position, Object.fromEntries(ATTR_KEYS.map((k) => [k, pl.attrs[k as keyof typeof pl.attrs]?.cur ?? 50])) as Record<(typeof ATTR_KEYS)[number], number>) }))
+    .sort((a, b) => b.o - a.o);
+  const elite = ovr.filter((x) => x.o >= t.elite).length;
+  const comp = ovr.filter((x) => x.o >= t.competitive && x.o < t.elite).length;
+  const setT = (k: 'elite' | 'competitive', v: number) =>
+    store.update((d) => {
+      const cur = { ...draftTiersOf(d), [k]: Math.max(2, Math.min(99, Math.round(v))) };
+      if (k === 'elite') cur.competitive = Math.min(cur.competitive, cur.elite - 1);
+      else cur.elite = Math.max(cur.elite, cur.competitive + 1);
+      d.settings.draftTiers = cur;
+    }, 'draft-tiers');
+  return (
+    <Field label="Draft tiers" tip="Which overall puts a player in the elite, competitive or development stage of the career draft. Written into player_pool.json.">
+      <div className="tiers">
+        <label>
+          Elite from
+          <input className="inp tier-inp" type="number" min={2} max={99} value={t.elite} onChange={(e) => setT('elite', Number(e.target.value))} />
+        </label>
+        <label>
+          Competitive from
+          <input className="inp tier-inp" type="number" min={1} max={98} value={t.competitive} onChange={(e) => setT('competitive', Number(e.target.value))} />
+        </label>
+        <span className="hint">
+          Your players now: {elite} elite, {comp} competitive, {ovr.length - elite - comp} development
+          {ovr.length > 0 && ` (overalls ${ovr[ovr.length - 1].o} to ${ovr[0].o})`}
+        </span>
+      </div>
+    </Field>
   );
 }

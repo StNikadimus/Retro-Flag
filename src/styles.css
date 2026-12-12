@@ -1488,3 +1488,13 @@ body,
 /* Staff cards: keep the HC/OC/DC box labels visible (they sit on the border, outside the card). */
 .staff-row { padding-top: 0.7em; }
 .staff-card { overflow: visible; }
+
+/* Tutorial message: smaller before the snap, a small corner chip while the play is live. */
+.tut { width: min(420px, 62%); padding: 6px 10px; font-size: 8px; gap: 2px 8px; }
+.tut-step { font-size: 10px; }
+.tut.live { left: max(10px, env(safe-area-inset-left)); transform: none; width: auto; max-width: 40%; padding: 4px 8px; opacity: 0.9; }
+.tut.live .tut-text { display: none; }
+.tut.live .tut-step { grid-row: auto; font-size: 8px; }
+.tut.live.done { animation: none; }
+.lineup-out { margin-left: 0.5em; font-style: normal; font-size: 0.8em; color: var(--bad); }
+.lineup-spot.out select { border-color: var(--bad); }

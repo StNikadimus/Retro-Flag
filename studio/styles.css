@@ -2339,3 +2339,11 @@ canvas.mirror {
 .cw-spec-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 340px; font-size: 12px; }
 .cw-spec-list span { padding: 3px 8px; border-radius: 10px; background: rgba(0, 0, 0, 0.45); color: #f4f4f0; }
 .cw-rv-body { display: flex; flex-direction: column; gap: 4px; }
+
+/* ---------- extra positions ---------- */
+.pos-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.pos-chip { padding: 3px 8px; font: inherit; font-size: 12px; color: inherit; background: transparent; border: 1px solid var(--line, #3a4150); border-radius: 10px; cursor: pointer; }
+.pos-chip.on { background: var(--amber); border-color: var(--amber); color: var(--amber-ink); }
+.tiers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.tiers label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.tier-inp { width: 56px; }

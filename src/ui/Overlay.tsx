@@ -70,7 +70,8 @@ export function Overlay({ controller: c }: { controller: GameController }) {
       {s.screen === 'menu' && (career.open ? <CareerApp /> : career.home === 'exhibition' ? <MainMenu controller={c} /> : <SaveSelector />)}
 
       {tut && (s.screen === 'presnap' || s.screen === 'live') && (
-        <div className={`tut ${tut.done ? 'done' : ''}`}>
+        // Full text before the snap; during the play only a small chip, so the field stays clear.
+        <div className={`tut ${tut.done ? 'done' : ''} ${s.screen === 'live' ? 'live' : ''}`}>
           <span className="tut-step">
             {tut.step}/{tut.total}
           </span>

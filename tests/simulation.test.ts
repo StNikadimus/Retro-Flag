@@ -208,12 +208,12 @@ describe('diving catches', () => {
       stepFor(sim, 0.5);
       const qb = sim.qb()!;
       const y = sim.players.find((p) => p.role === 'Y')!;
-      // Freeze the receiver's route and throw 2.2 yards beside him.
+      // Freeze the receiver's route and throw 5.2 yards beside him: too far to reach on foot while the ball flies.
       for (const p of sim.players) if (p.team === 'home' && p !== qb && p !== y) p.pos = { x: 1, y: 1 };
       y.route = null;
       y.pos = { x: qb.pos.x + 12, y: 12 };
       y.vel = { x: 0, y: 0 };
-      sim.throwTo({ x: y.pos.x, y: y.pos.y + 2.2 });
+      sim.throwTo({ x: y.pos.x, y: y.pos.y + 5.2 });
       let dived = false;
       for (let i = 0; i < 300 && sim.phase === 'live'; i++) {
         sim.step(DT);

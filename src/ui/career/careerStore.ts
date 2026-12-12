@@ -179,7 +179,7 @@ class CareerStore {
       const p = pool.players.find((x) => x.id === id)!;
       weights[id] = Math.pow(attrValue(p, c.progress[id], 'flagPulling') / 50, 2);
     }
-    return { offense: off.entries, defense: opponentDefense(away.strength), roleToId: off.roleToId, defenseWeights: weights, home: { name: c.teamName, abbr: c.teamAbbr }, away };
+    return { offense: off.entries, defense: opponentDefense(away.strength, pool, c.roster, away.name), roleToId: off.roleToId, defenseWeights: weights, home: { name: c.teamName, abbr: c.teamAbbr }, away };
   }
 
   /** The match's coaching: your OC and DC (if hired) and the opponent's coach. */
@@ -212,7 +212,7 @@ class CareerStore {
     if (!career || !pool || !c) return;
     const s = this.setup(career, pool, { name: 'Training squad', abbr: 'TRN', strength: 0 });
     if (!s) return this.toast('Fill all five lineup spots first.', 'bad');
-    s.defense = trainingDefense();
+    s.defense = trainingDefense(pool, career.roster);
     if (career.stage !== 'tutorial') this.commit({ ...career, stage: 'tutorial' });
     c.startTutorial(s);
   }

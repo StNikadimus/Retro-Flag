@@ -66,6 +66,24 @@ export const ROLE_FIT: Record<LineupRole, string[]> = {
   Z: ['WR', 'SLOT', 'TE', 'RB'],
 };
 
+/** Which roster positions fit which defensive spot (opponents are built from the Player Library). */
+export const DEF_FIT: Record<'R' | 'CB1' | 'CB2' | 'S' | 'LB', string[]> = {
+  R: ['R', 'LB'],
+  CB1: ['CB', 'S'],
+  CB2: ['CB', 'S'],
+  S: ['S', 'CB', 'LB'],
+  LB: ['LB', 'R', 'S'],
+};
+
+/**
+ * Skill multiplier by how well a player fits a spot: his best fit's place in
+ * the spot's list (0 = natural). A player who fits none of the listed
+ * positions plays out of position and performs worse.
+ */
+export const POSITION_FIT = { natural: 1, close: 0.96, far: 0.92, outOfPosition: 0.82 };
+/** Attributes the fit multiplier lowers (skills; raw speed is unchanged). */
+export const FIT_ATTRS = ['catching', 'throwing', 'throwPower', 'awareness', 'flagPulling', 'agility'] as const;
+
 export const CAREER_CONFIG = {
   /** Free players at the start of a career. */
   startingPlayers: 5,

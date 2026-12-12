@@ -13,8 +13,13 @@ import type { Career, DraftState } from './types';
 const stages = () => CAREER_CONFIG.draft.stages;
 
 /** Which stage a player belongs to by overall, or -1 when no stage range holds him. */
-export function stageFor(p: PoolPlayer): number {
+export function stageFor(p: PoolPlayer, pool?: PlayerPool): number {
   const o = baseOverall(p);
+  // Tier borders come from the studio export when set; otherwise CAREER_CONFIG.
+  if (pool?.draftTiers) {
+    const t = pool.draftTiers;
+    return o >= t.elite ? 0 : o >= t.competitive ? 1 : 2;
+  }
   return stages().findIndex((s) => o >= s.minOverall && o <= s.maxOverall);
 }
 
@@ -23,7 +28,7 @@ export function startDraft(c: Career, pool: PlayerPool): Career {
   const boards: string[][] = stages().map(() => []);
   const free = pool.players.filter((p) => !owned.has(p.id)).sort((a, b) => baseOverall(b) - baseOverall(a));
   for (const p of free) {
-    const s = stageFor(p);
+    const s = stageFor(p, pool);
     if (s >= 0 && boards[s].length < stages()[s].poolSize) boards[s].push(p.id);
   }
   const draft: DraftState = { stage: 0, boards, picks: [], done: false };

@@ -56,10 +56,12 @@ export const TUNING = {
     snapTime: 0.28,
   },
   dive: {
-    /** A player dives when the ball arrives within this many seconds and is just out of reach. */
-    leadTime: 0.32,
+    /** A player dives only in the last moment: when the ball arrives within this many seconds and is just out of reach. */
+    leadTime: 0.2,
     /** Furthest gap (yards) between the player and the ball that a dive can close. */
-    maxGap: 2.8,
+    maxGap: 2.2,
+    /** Share of a player's top speed counted as reachable on foot; balls he can run to are caught standing, not dived for. */
+    runReach: 0.9,
     airTime: 0.45,
     groundTime: 0.6,
     maxSpeed: 10,
@@ -71,11 +73,19 @@ export const TUNING = {
     defenderChance: 0.6,
   },
   catching: {
-    base: 0.93,
-    contestRadius: 1.4,
-    contestedPenalty: 0.4,
-    interceptBase: 0.55,
-    deflectBase: 0.5,
+    base: 0.98,
+    /**
+     * Catch chance scales from `floor` (a 0-rated catcher) to 1 (a 100-rated
+     * catcher): weaker hands still catch most open balls, just fewer of them.
+     */
+    floor: 0.7,
+    /** How much a ball at the edge of the reach is harder to hold (0 = no effect). */
+    edgePenalty: 0.15,
+    contestRadius: 1.1,
+    contestedPenalty: 0.18,
+    interceptBase: 0.32,
+    /** A defender who gets to the ball first and does not intercept knocks it down this often. */
+    deflectBase: 0.15,
   },
   flag: {
     reach: 1.1,
