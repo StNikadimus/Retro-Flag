@@ -2,9 +2,9 @@ import { ATTRIBUTE_EFFECTS } from '../../config/attributes';
 import type { CpuDriveDefense, CpuPlayAdjust, DriveSummary } from '../../sim/Match';
 import { Rng } from '../../sim/rng';
 import type { DefenseCallName } from '../../sim/types';
-import { coachSkill, coachStars, knownCoverages, knownPlays, traitSum, type CoachProgress } from './coach';
+import { coachSkill, coachStars, knownCoverages, knownPlays, knownRunPlays, traitSum, type CoachProgress } from './coach';
 import { chemFactor, type StaffChemistry } from './chemistry';
-import { COACHING_CONFIG, COVERAGE_MATCHUP, CPU_CONCEPTS, PLAY_PROFILES, type CpuConcept, type CpuCoverage } from './config';
+import { COACHING_CONFIG, COVERAGE_MATCHUP, CPU_CONCEPTS, PLAY_PROFILES, RUN_PROFILES, type CpuConcept, type CpuCoverage, type RunProfile } from './config';
 import type { Coach } from './schema';
 
 /**
@@ -40,6 +40,10 @@ export interface Personnel {
   pulling?: number;
   awareness?: number;
   defSpeed?: number;
+  /** The QB's speed (designed QB runs); missing = 0.4. */
+  qbSpeed?: number;
+  /** Best receiver arm, throwing and power (double QB plays); missing = 0.4. */
+  qb2Arm?: number;
 }
 
 export interface CoachSlot {
@@ -102,6 +106,42 @@ function personnelFit(name: string, p: Personnel): number {
   return base + prof.yac * (p.agility - 0.5) * 0.5;
 }
 
+/** How well a run or double QB play fits the down, distance, field and clock. */
+export function runSituationFit(prof: RunProfile, ctx: PlayContext): number {
+  let fit = 0.5;
+  if (ctx.conversion || ctx.toGoal <= 12) fit = prof.short * 0.8;
+  else if (ctx.toGo <= 4) fit = prof.short;
+  else if (ctx.toGo >= 12) fit = prof.long;
+  // Last down and long: a run rarely gets there.
+  if (ctx.down >= 3 && ctx.toGo > 6 && prof.kind === 'run') fit -= 0.25;
+  // Late and behind: no time for runs. Late and ahead: runs keep the ball.
+  if (ctx.half >= 4 && ctx.clock < 60 && prof.kind === 'run') fit += ctx.scoreDiff < 0 ? -0.3 : ctx.scoreDiff > 0 ? 0.2 : 0;
+  return fit;
+}
+
+/** How well your players suit a run or double QB play, 0..1. */
+export function runPersonnelFit(prof: RunProfile, p: Personnel): number {
+  if (prof.needs === 'runner') return (p.speed + p.agility) / 2;
+  if (prof.needs === 'qbLegs') return (p.qbSpeed ?? 0.4) * 0.8 + p.agility * 0.2;
+  return (p.qb2Arm ?? 0.4) * 0.7 + p.catching * 0.3;
+}
+
+const NEEDS_TEXT: Record<RunProfile['needs'], string> = { runner: 'fast, agile ball carriers', qbLegs: 'a quick QB', qb2Arm: 'a receiver who can throw' };
+
+/** The OC's best runs and double QB plays for your lineup, with why. */
+export function recommendPlays(slot: CoachSlot, personnel: Personnel, n = 2): { play: string; why: string }[] {
+  return knownRunPlays(slot.coach, slot.prog)
+    .map((name) => ({ name, fit: runPersonnelFit(RUN_PROFILES[name], personnel) }))
+    .sort((a, b) => b.fit - a.fit)
+    .slice(0, n)
+    .map((x) => ({ play: x.name, why: NEEDS_TEXT[RUN_PROFILES[x.name].needs] }));
+}
+
+/** A play's fit against a defense call (pass, run or double QB play). */
+function vsOf(name: string, defense: DefenseCallName): number {
+  return (PLAY_PROFILES[name] ?? RUN_PROFILES[name])?.vs[defense] ?? 0;
+}
+
 /** The OC's read chance for one snap. */
 export function ocReadChance(slot: CoachSlot, chemistry: number): number {
   const k = COACHING_CONFIG.playcalling;
@@ -137,6 +177,7 @@ export function chooseOffensePlay(
   last: string | null,
   chemistry: number,
   rng: Rng,
+  available?: string[],
 ): OffenseDecision {
   const k = COACHING_CONFIG.playcalling;
   const style = COACHING_CONFIG.offenseStyles[slot.coach.offenseStyle];
@@ -145,7 +186,15 @@ export function chooseOffensePlay(
   const noise = ocNoise(slot, chemistry);
   const repeat = k.repeatPenalty * (slot.coach.offenseStyle === 'creative' ? 2 : 1) * (1 + traitSum(slot.coach, 'repeat'));
   const scores: Record<string, number> = {};
-  for (const name of knownPlays(slot.coach, slot.prog)) {
+  const ok = (name: string) => !available || available.includes(name);
+  for (const name of knownRunPlays(slot.coach, slot.prog).filter(ok)) {
+    const prof = RUN_PROFILES[name];
+    const matchup = belief * prof.vs.man + (1 - belief) * prof.vs.cover2;
+    let v = k.styleWeight * style.runTaste + k.matchupWeight * matchup + k.situationWeight * runSituationFit(prof, ctx) + k.personnelWeight * runPersonnelFit(prof, personnel) + (learned[name] ?? 0);
+    if (name === last) v -= repeat;
+    scores[name] = v + rng.range(-noise, noise);
+  }
+  for (const name of knownPlays(slot.coach, slot.prog).filter(ok)) {
     const prof = PLAY_PROFILES[name];
     const matchup = belief * prof.vs.man + (1 - belief) * prof.vs.cover2;
     let v =
@@ -229,11 +278,11 @@ export class MatchCoaching implements CpuDriveDefense {
   /** Your OC's play call, or null with no OC (the game then calls a random play as before). */
   callPlay(ctx: PlayContext, defense: DefenseCallName, available: string[]): { play: string; note: string } | null {
     if (!this.oc) return null;
-    const d = chooseOffensePlay(this.oc, ctx, defense, this.seenDefense, this.personnel, this.learned, this.lastPlay, this.chemistry.offense, this.rng);
+    const d = chooseOffensePlay(this.oc, ctx, defense, this.seenDefense, this.personnel, this.learned, this.lastPlay, this.chemistry.offense, this.rng, available);
     const play = available.includes(d.play) ? d.play : available[0];
-    const prof = PLAY_PROFILES[play];
-    const bestVs = Math.max(...knownPlays(this.oc.coach, this.oc.prog).map((n) => PLAY_PROFILES[n].vs[defense]));
-    const good = prof.vs[defense] >= bestVs - 0.05;
+    const book = [...knownPlays(this.oc.coach, this.oc.prog), ...knownRunPlays(this.oc.coach, this.oc.prog)].filter((n) => available.includes(n));
+    const bestVs = Math.max(...book.map((n) => vsOf(n, defense)));
+    const good = vsOf(play, defense) >= bestVs - 0.05;
     this.lastPlay = play;
     this.lastCall = { play, defense, read: d.read, good };
     this.log.calls++;
@@ -241,6 +290,16 @@ export class MatchCoaching implements CpuDriveDefense {
     const who = this.oc.coach.lastName || this.oc.coach.firstName;
     const note = d.read ? `OC ${who} reads ${defense === 'man' ? 'MAN' : 'ZONE'}` : `OC ${who}: no clear read`;
     return { play, note };
+  }
+
+  /** Plays in your OC's playbook (null with no OC: every play). */
+  playbook(): string[] | null {
+    return this.oc ? [...knownPlays(this.oc.coach, this.oc.prog), ...knownRunPlays(this.oc.coach, this.oc.prog)] : null;
+  }
+
+  /** You called this play yourself: the OC's call is not credited or blamed for it. */
+  userCalled(): void {
+    this.lastCall = null;
   }
 
   /** Result of your play: the OC and the opponent coach both learn from it. */

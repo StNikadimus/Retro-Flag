@@ -127,6 +127,8 @@ export const TUNING = {
     manCushionStart: 3.5,
     manCushionMin: 1.8,
     zoneBackpedalTime: 1.2,
+    /** Man coverage on a player in the backfield (runner, second QB): yards off the line the cover man waits. */
+    backfieldReadDepth: 4,
     receiverSitSpeed: 3.5,
     escortSpeedFactor: 0.85,
   },

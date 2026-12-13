@@ -31,6 +31,11 @@ export interface RulesConfig {
   rushDelaySeconds: number;
   /** Official rule: the QB may not run the ball across the line of scrimmage. */
   qbMayCrossLos: boolean;
+  /**
+   * House rule: on a designed QB run (QB RUN, OPTION RUN, QB SCRAMBLE) the QB may carry the ball
+   * across the line. Runs are still not allowed in a no-run zone. Off = strict official rule.
+   */
+  designedQbRuns: boolean;
   touchdownPoints: number;
   safetyPoints: number;
   /** Points awarded to the defense for returning a conversion interception. */
@@ -66,6 +71,7 @@ export const DEFAULT_RULES: RulesConfig = {
   rushLineDistance: 7,
   rushDelaySeconds: 1.6,
   qbMayCrossLos: false,
+  designedQbRuns: true,
   touchdownPoints: 6,
   safetyPoints: 2,
   conversionReturnPoints: 2,

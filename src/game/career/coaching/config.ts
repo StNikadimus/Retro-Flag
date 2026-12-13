@@ -16,6 +16,30 @@ export const PLAY_PROFILES: Record<string, { depth: 'short' | 'medium' | 'deep';
   MESH: { depth: 'medium', vs: { man: 0.78, cover2: 0.5 }, yac: 0.8 },
 };
 
+/**
+ * Runs and double QB plays. vs: fit against each defense; needs: whose ability makes it work
+ * (runner: speed and agility of the ball carriers; qbLegs: the QB's speed; qb2Arm: a receiver who
+ * can throw); short / long: fit on short and long yardage (tunable estimates).
+ */
+export interface RunProfile {
+  kind: 'run' | 'doubleQb';
+  vs: Record<DefenseCallName, number>;
+  needs: 'runner' | 'qbLegs' | 'qb2Arm';
+  short: number;
+  long: number;
+}
+export const RUN_PROFILES: Record<string, RunProfile> = {
+  'INSIDE RUN': { kind: 'run', vs: { man: 0.6, cover2: 0.66 }, needs: 'runner', short: 0.95, long: 0.15 },
+  'RUN SWEEP': { kind: 'run', vs: { man: 0.56, cover2: 0.6 }, needs: 'runner', short: 0.5, long: 0.3 },
+  'RB HANDOFF': { kind: 'run', vs: { man: 0.58, cover2: 0.62 }, needs: 'runner', short: 0.8, long: 0.2 },
+  'OUTSIDE RUN': { kind: 'run', vs: { man: 0.5, cover2: 0.62 }, needs: 'runner', short: 0.45, long: 0.35 },
+  'QB RUN': { kind: 'run', vs: { man: 0.66, cover2: 0.5 }, needs: 'qbLegs', short: 0.85, long: 0.2 },
+  'OPTION RUN': { kind: 'run', vs: { man: 0.62, cover2: 0.58 }, needs: 'qbLegs', short: 0.6, long: 0.3 },
+  'QB SCRAMBLE': { kind: 'run', vs: { man: 0.68, cover2: 0.45 }, needs: 'qbLegs', short: 0.4, long: 0.5 },
+  'DOUBLE QB': { kind: 'doubleQb', vs: { man: 0.6, cover2: 0.55 }, needs: 'qb2Arm', short: 0.2, long: 0.8 },
+  'DOUBLE QB WIDE': { kind: 'doubleQb', vs: { man: 0.55, cover2: 0.6 }, needs: 'qb2Arm', short: 0.2, long: 0.8 },
+};
+
 /** CPU offense concepts in simulated drives, and how each defense call fares against them. */
 export type CpuConcept = 'quick' | 'intermediate' | 'deep';
 export type CpuCoverage = 'man' | 'zone' | 'blitz' | 'robber';
@@ -77,6 +101,8 @@ export const COACHING_CONFIG = {
     situationWeight: 0.35,
     personnelWeight: 0.2,
     repeatPenalty: 0.25,
+    /** Runs and double QB plays an OC knows: this many plus his stars (the rest of his style's run book stays closed). */
+    runPlaysBase: 2,
     /** In-game learning from results: per success / failure of a play, scaled by skill. */
     adaptStep: 0.12,
     /** Plays the coach knows from level 1, by style; the rest unlock at `unlockLevels`. */
@@ -149,13 +175,43 @@ export const COACHING_CONFIG = {
 
   /** Plays each offensive style knows from the start (others unlock with level), and its depth taste. */
   offenseStyles: {
-    balanced: { core: ['SLANTS', 'CURL-FLAT', 'SMASH'], taste: { short: 0.5, medium: 0.5, deep: 0.5 } },
-    deep: { core: ['VERTS', 'SMASH', 'SLANTS'], taste: { short: 0.2, medium: 0.5, deep: 1 } },
-    short: { core: ['SLANTS', 'CURL-FLAT', 'MESH'], taste: { short: 1, medium: 0.5, deep: 0.1 } },
-    pass: { core: ['VERTS', 'SMASH', 'MESH'], taste: { short: 0.4, medium: 0.8, deep: 0.7 } },
-    creative: { core: ['MESH', 'SMASH', 'VERTS'], taste: { short: 0.5, medium: 0.6, deep: 0.5 } },
-    ground: { core: ['MESH', 'SLANTS', 'CURL-FLAT'], taste: { short: 0.9, medium: 0.5, deep: 0.1 } },
-  } as Record<OffenseStyle, { core: string[]; taste: Record<'short' | 'medium' | 'deep', number> }>,
+    balanced: {
+      core: ['SLANTS', 'CURL-FLAT', 'SMASH'],
+      taste: { short: 0.5, medium: 0.5, deep: 0.5 },
+      runTaste: 0.45,
+      runBook: ['INSIDE RUN', 'RUN SWEEP', 'RB HANDOFF', 'QB SCRAMBLE', 'OUTSIDE RUN', 'DOUBLE QB', 'OPTION RUN', 'QB RUN', 'DOUBLE QB WIDE'],
+    },
+    deep: {
+      core: ['VERTS', 'SMASH', 'SLANTS'],
+      taste: { short: 0.2, medium: 0.5, deep: 1 },
+      runTaste: 0.2,
+      runBook: ['QB SCRAMBLE', 'DOUBLE QB', 'RUN SWEEP', 'DOUBLE QB WIDE', 'INSIDE RUN', 'OUTSIDE RUN', 'RB HANDOFF', 'OPTION RUN', 'QB RUN'],
+    },
+    short: {
+      core: ['SLANTS', 'CURL-FLAT', 'MESH'],
+      taste: { short: 1, medium: 0.5, deep: 0.1 },
+      runTaste: 0.45,
+      runBook: ['INSIDE RUN', 'RB HANDOFF', 'QB RUN', 'RUN SWEEP', 'OPTION RUN', 'OUTSIDE RUN', 'QB SCRAMBLE', 'DOUBLE QB', 'DOUBLE QB WIDE'],
+    },
+    pass: {
+      core: ['VERTS', 'SMASH', 'MESH'],
+      taste: { short: 0.4, medium: 0.8, deep: 0.7 },
+      runTaste: 0.2,
+      runBook: ['QB SCRAMBLE', 'DOUBLE QB', 'INSIDE RUN', 'RUN SWEEP', 'DOUBLE QB WIDE', 'RB HANDOFF', 'OUTSIDE RUN', 'OPTION RUN', 'QB RUN'],
+    },
+    creative: {
+      core: ['MESH', 'SMASH', 'VERTS'],
+      taste: { short: 0.5, medium: 0.6, deep: 0.5 },
+      runTaste: 0.5,
+      runBook: ['DOUBLE QB', 'OPTION RUN', 'DOUBLE QB WIDE', 'OUTSIDE RUN', 'QB RUN', 'RUN SWEEP', 'QB SCRAMBLE', 'INSIDE RUN', 'RB HANDOFF'],
+    },
+    ground: {
+      core: ['MESH', 'SLANTS', 'CURL-FLAT'],
+      taste: { short: 0.9, medium: 0.5, deep: 0.1 },
+      runTaste: 0.85,
+      runBook: ['INSIDE RUN', 'RUN SWEEP', 'RB HANDOFF', 'OPTION RUN', 'OUTSIDE RUN', 'QB RUN', 'QB SCRAMBLE', 'DOUBLE QB', 'DOUBLE QB WIDE'],
+    },
+  } as Record<OffenseStyle, { core: string[]; taste: Record<'short' | 'medium' | 'deep', number>; runTaste: number; runBook: string[] }>,
 
   /** Coverages each defensive style knows from the start, and its preference. Unlocks follow `playcalling.unlockLevels`. */
   defenseStyles: {

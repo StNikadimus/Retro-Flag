@@ -48,6 +48,9 @@ export class MatchStatsTracker {
   private catchX: number | null = null;
   private catcher: string | null = null;
   private rusher: string | null = null;
+  /** Who threw the forward pass this play, and whether the last pass went forward. */
+  private thrower: string | null = null;
+  private forward = true;
   private rng = new Rng(Date.now());
 
   constructor(
@@ -71,6 +74,8 @@ export class MatchStatsTracker {
     const qb = this.qbId();
     switch (e.type) {
       case 'snap':
+        this.thrower = null;
+        this.forward = true;
         this.catchX = null;
         this.catcher = null;
         this.rusher = null;
@@ -82,14 +87,33 @@ export class MatchStatsTracker {
         this.rusher = id;
         break;
       }
-      case 'throw':
-        if (qb) this.stats[qb].attempts++;
+      case 'throw': {
+        // Backward passes (pitches, laterals) are not pass attempts; forward ones count for whoever threw them.
+        this.forward = e.forward !== false;
+        const by = e.passerId !== undefined ? this.of(sim, e.passerId) : qb;
+        if (this.forward && by) this.stats[by].attempts++;
+        if (this.forward) this.thrower = by;
         break;
+      }
+      case 'tuck': {
+        const id = this.of(sim, e.playerId);
+        if (!id) break;
+        this.stats[id].rushes++;
+        this.rusher = id;
+        break;
+      }
       case 'catch': {
         const id = this.of(sim, e.playerId);
         if (!id) break;
+        if (!this.forward) {
+          // He takes a backward pass and runs with it.
+          this.stats[id].rushes++;
+          this.rusher = id;
+          break;
+        }
+        this.rusher = null;
         this.stats[id].catches++;
-        if (qb && id !== qb) this.stats[qb].completions++;
+        if (this.thrower && id !== this.thrower) this.stats[this.thrower].completions++;
         this.catcher = id;
         this.catchX = sim.byId(e.playerId)?.pos.x ?? null;
         break;
@@ -107,7 +131,7 @@ export class MatchStatsTracker {
         const id = this.of(sim, e.playerId);
         if (!id) break;
         this.stats[id].td++;
-        if (qb && sim.passThrown && !sim.intercepted && id !== qb) this.stats[qb].passTd++;
+        if (this.thrower && this.catcher && sim.forwardPassUsed && !sim.intercepted && id !== this.thrower) this.stats[this.thrower].passTd++;
         break;
       }
       case 'dead': {
@@ -118,7 +142,7 @@ export class MatchStatsTracker {
           const yac = this.catchX === null ? 0 : Math.max(0, Math.round((r.spotX - this.catchX) * dir));
           this.stats[this.catcher].recYards += gain;
           this.stats[this.catcher].yac += yac;
-          if (qb) this.stats[qb].passYards += gain;
+          if (this.thrower) this.stats[this.thrower].passYards += gain;
         }
         if (this.rusher && r.team === 'home' && !r.intercepted) {
           this.stats[this.rusher].rushYards += Math.round((r.spotX - sim.setup.los) * sim.field.dir('home'));

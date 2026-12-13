@@ -20,7 +20,8 @@ export type CareerView =
   | { kind: 'player'; id: string; from: 'roster' | 'draft' | 'report' | 'main' }
   | { kind: 'staff' }
   | { kind: 'coach'; id: string }
-  | { kind: 'pregame' };
+  | { kind: 'pregame' }
+  | { kind: 'training' };
 
 export interface CareerState {
   /** The front screen while no career is open: the save selector (always first at launch) or exhibition. */
@@ -72,9 +73,16 @@ class CareerStore {
     c.onTutorialEnd = (r) => {
       const { career, pool } = this.state;
       if (!career || !pool) return;
+      const lessons = [...new Set([...career.tutorial.lessons, ...r.lessons])];
+      if (career.stage !== 'tutorial') {
+        // A lesson replayed from the hub: remember it, keep the season where it is.
+        this.commit({ ...career, tutorial: { ...career.tutorial, lessons } });
+        this.set({ open: true, view: { kind: 'training' } });
+        return;
+      }
       this.commit({
         ...career,
-        tutorial: { done: true, skipped: r.skipped, lessons: r.lessons },
+        tutorial: { done: true, skipped: r.skipped, lessons },
         league: introLeague(pool, career.teamName),
         stage: 'league',
       });
@@ -193,6 +201,11 @@ class CareerStore {
       const coach = findCoach(lib, staff[r]);
       return coach ? { coach, prog: c.coaches?.[coach.id] } : null;
     };
+    return new MatchCoaching(slot('OC'), slot('DC'), careerChemistry(c, lib), away, this.personnel(c, pool));
+  }
+
+  /** Your lineup's abilities, 0..1, for play calling and the OC's play recommendations. */
+  personnel(c: Career, pool: PlayerPool): Personnel {
     const val = (role: string, k: Parameters<typeof attrValue>[2]) => {
       const id = c.lineup[role as keyof Career['lineup']];
       const p = id ? pool.players.find((x) => x.id === id) : undefined;
@@ -202,7 +215,7 @@ class CareerStore {
     const avg = (k: Parameters<typeof attrValue>[2]) => rec.reduce((a, r) => a + val(r, k), 0) / rec.length;
     const all = ['QB', ...rec];
     const team = (k: Parameters<typeof attrValue>[2]) => all.reduce((a, r) => a + val(r, k), 0) / all.length;
-    const personnel: Personnel = {
+    return {
       speed: avg('speed'),
       catching: avg('catching'),
       agility: avg('agility'),
@@ -211,8 +224,9 @@ class CareerStore {
       pulling: team('flagPulling'),
       awareness: team('awareness'),
       defSpeed: team('speed'),
+      qbSpeed: val('QB', 'speed'),
+      qb2Arm: Math.max(...rec.map((r) => (val(r, 'throwing') + val(r, 'throwPower')) / 2)),
     };
-    return new MatchCoaching(slot('OC'), slot('DC'), careerChemistry(c, lib), away, personnel);
   }
 
   /** Hires a coach for a role (null leaves it vacant). One coach may hold several roles. */
@@ -220,17 +234,18 @@ class CareerStore {
     this.update((c) => assignCoach(c, this.state.coaches, role, coachId));
   }
 
-  startTutorial() {
+  /** The tutorial; `only` replays just these lessons (from the hub, any time). */
+  startTutorial(only?: string[]) {
     const { career, pool } = this.state;
     const c = this.controller;
     if (!career || !pool || !c) return;
     const s = this.setup(career, pool, { name: 'Training squad', abbr: 'TRN', strength: 0 });
     if (!s) return this.toast('Fill all five lineup spots first.', 'bad');
     s.defense = trainingDefense(pool, career.roster);
-    if (career.stage !== 'tutorial') this.commit({ ...career, stage: 'tutorial' });
+    if (career.stage === 'starters') this.commit({ ...career, stage: 'tutorial' });
     void this.matchLooks(career, s.away).then((looks) => {
       s.looks = looks;
-      c.startTutorial(s);
+      c.startTutorial(s, only);
     });
   }
 

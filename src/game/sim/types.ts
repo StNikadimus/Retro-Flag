@@ -41,7 +41,8 @@ export interface RouteInstance {
   name: string;
   waypoints: Vec2[];
   index: number;
-  after: 'continue' | 'sit';
+  /** continue: keep running; sit: settle in space; screen: stand between a defender and the ball. */
+  after: 'continue' | 'sit' | 'screen';
   lastDir: Vec2;
 }
 
@@ -148,7 +149,11 @@ export interface PlayResult {
 
 export type SimEvent =
   | { type: 'snap' }
-  | { type: 'throw'; target: Vec2; flightTime: number }
+  | { type: 'throw'; target: Vec2; flightTime: number; passerId?: number; forward?: boolean }
+  /** A pass the rules do not allow was not thrown (second forward pass, or from past the line). */
+  | { type: 'illegalPass'; playerId: number; reason: string }
+  /** A passer tucks the ball and runs. */
+  | { type: 'tuck'; playerId: number }
   | { type: 'catch'; playerId: number }
   | { type: 'controlTransfer'; playerId: number }
   | { type: 'interception'; playerId: number }
@@ -172,6 +177,22 @@ export interface PlayCall {
   centerBreak: 1 | -1;
   /** Run play: the designed ball carrier, who sets up beside the QB for the handoff. The others still run routes, so the QB can pass instead. */
   run?: 'X' | 'Y' | 'Z' | 'C';
+  /** Double QB play: the second QB. He drops back, takes a backward pass from the QB and may then pass himself. */
+  qb2?: 'X' | 'Y' | 'Z' | 'C';
+  /** Option play: the pitch man who trails the QB for a backward pitch. */
+  pitch?: 'X' | 'Y' | 'Z' | 'C';
+  /** Designed QB run: keep (runs from the snap), scramble (passes or tucks and runs), option (keeps or pitches). */
+  qbRun?: 'keep' | 'scramble' | 'option';
+  /** Alignment changes from the base formation, as [backward yards from LOS, y]. */
+  formation?: Partial<Record<OffenseRole, [number, number]>>;
+}
+
+/** One pass this play: who threw it, from where, and whether it went forward. */
+export interface PassRecord {
+  passerId: number;
+  from: Vec2;
+  target: Vec2;
+  forward: boolean;
 }
 
 export type DefenseCallName = 'man' | 'cover2';

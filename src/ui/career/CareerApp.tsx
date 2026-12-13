@@ -33,6 +33,7 @@ export function CareerApp() {
     body = <PlayerProfile career={career} pool={pool} id={view.id} back={() => careerStore.go(view.from === 'roster' ? { kind: 'roster' } : { kind: 'main' })} />;
   else if (view.kind === 'staff') body = <StaffScreen career={career} lib={s.coaches} back={() => careerStore.go({ kind: 'main' })} />;
   else if (view.kind === 'pregame' && !career.pendingReport && !career.pendingUpgrades?.length) body = <PreGame career={career} pool={pool} />;
+  else if (view.kind === 'training') body = <TrainingScreen career={career} />;
   else if (view.kind === 'coach') body = <CoachProfile career={career} lib={s.coaches} id={view.id} back={() => careerStore.go({ kind: 'staff' })} />;
   else body = <StageScreen career={career} pool={pool} />;
 
@@ -305,6 +306,45 @@ function TutorialGate({ career }: { career: Career }) {
   );
 }
 
+/** Training camp from the hub: replay any lesson, or play the ones not done yet. Nothing here changes the season. */
+function TrainingScreen({ career }: { career: Career }) {
+  const done = career.tutorial.lessons;
+  const fresh = LESSONS.filter((l) => !done.includes(l.id)).map((l) => l.id);
+  return (
+    <div className="cr-screen">
+      <Title
+        left={
+          <button className="mm-chip" onClick={() => careerStore.go({ kind: 'main' })}>
+            ◀ BACK
+          </button>
+        }
+        right={<StaffChip />}
+      >
+        TRAINING
+      </Title>
+      <div className="cr-center">
+        <Box label="LESSONS" className="cr-intro">
+          <p>Tap a lesson to play it again in real plays.</p>
+          <ol className="lesson-list">
+            {LESSONS.map((l) => (
+              <li key={l.id} className={done.includes(l.id) ? 'done' : ''}>
+                <button className="lesson-btn" onClick={() => careerStore.startTutorial([l.id])}>
+                  {l.title}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </Box>
+        <div className="btn-row">
+          <button className="mm-btn primary" disabled={!fresh.length} onClick={() => careerStore.startTutorial(fresh)}>
+            {fresh.length ? `NEW LESSONS (${fresh.length}) ▶` : 'ALL DONE ✓'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const leagueFor = (c: Career, pool: PlayerPool) => introLeague(pool, c.teamName);
 
 function LeagueResult({ career }: { career: Career }) {
@@ -498,6 +538,10 @@ function SeasonHub({ career, pool }: { career: Career; pool: PlayerPool }) {
         </button>
         <button className="mm-btn" onClick={() => careerStore.go({ kind: 'roster' })}>
           ROSTER
+        </button>
+        <button className="mm-btn" onClick={() => careerStore.go({ kind: 'training' })}>
+          TRAINING
+          {LESSONS.some((l) => !career.tutorial.lessons.includes(l.id)) && <em className="hub-badge">NEW</em>}
         </button>
         <button className="mm-btn primary" disabled={!ok} onClick={() => careerStore.preGame()}>
           PLAY ▶

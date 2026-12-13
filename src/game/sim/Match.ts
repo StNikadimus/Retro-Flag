@@ -277,7 +277,7 @@ export class Match {
       case 'sack':
         return `${r.defenderName} pulls the QB's flag, loss of ${yards}`;
       case 'fumble':
-        return `${r.carrierName} drops the handoff, dead at the spot, ${gained >= 0 ? 'gain' : 'loss'} of ${yards}`;
+        return `${r.carrierName ? `${r.carrierName} drops the handoff` : (r.reason ?? 'Fumble')}, dead at the spot, ${gained >= 0 ? 'gain' : 'loss'} of ${yards}`;
       case 'outOfBounds':
         return `${r.carrierName} steps out, ${gained >= 0 ? 'gain' : 'loss'} of ${yards}`;
       case 'incomplete':

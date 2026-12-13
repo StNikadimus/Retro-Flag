@@ -4,7 +4,7 @@ import { TUNING } from '../src/game/config/tuning';
 import { HANDOFF_THRESHOLD, evaluateHandoff } from '../src/game/ai/offenseAI';
 import { MatchStatsTracker } from '../src/game/career/stats';
 import { Match } from '../src/game/sim/Match';
-import { ALL_CALLS, PLAY_CALLS, RUN_CALLS, pickPlayCall } from '../src/game/sim/playbook';
+import { ALL_CALLS, PLAY_CALLS, RUN_CALLS, isRunCall, pickPlayCall } from '../src/game/sim/playbook';
 import { Rng } from '../src/game/sim/rng';
 import { Simulation } from '../src/game/sim/Simulation';
 import type { PlaySetup, SimEvent, TeamSide } from '../src/game/sim/types';
@@ -425,7 +425,7 @@ describe('run plays', () => {
     for (let i = 0; i < N; i++) {
       const pick = pickPlayCall(rng, true, TUNING.playCalling.runShare, last);
       expect(pick.index).not.toBe(last);
-      expect(!!ALL_CALLS[pick.index].run).toBe(pick.run);
+      expect(isRunCall(ALL_CALLS[pick.index])).toBe(pick.run);
       if (pick.run) runs++;
       last = pick.index;
     }

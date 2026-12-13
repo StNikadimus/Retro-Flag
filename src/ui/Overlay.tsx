@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { GameController } from '../game/GameController';
 import { CareerApp } from './career/CareerApp';
 import { useCareer } from './career/careerStore';
@@ -32,6 +32,50 @@ function Scorebug({ s, onPause }: { s: UiState; onPause: () => void }) {
         {s.downText} <span className="tb-dim">· {s.ballOnText}</span>
       </div>
     </div>
+  );
+}
+
+const PLAY_GROUPS: { kind: string; label: string }[] = [
+  { kind: 'pass', label: 'PASS' },
+  { kind: 'run', label: 'RUN' },
+  { kind: 'doubleQb', label: 'DOUBLE QB' },
+];
+
+/** Before the snap: tap the play to pick another (runs and double QB plays are greyed out in a no-run zone). */
+function PlayPicker({ s, c }: { s: UiState; c: GameController }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="chip sel" onClick={() => !s.playLocked && setOpen(!open)} aria-expanded={open}>
+        PLAY: {s.playNames[s.selectedPlay]}
+        {!s.playLocked && ' ▶'}
+      </button>
+      {open && (
+        <div className="play-pick">
+          {PLAY_GROUPS.map((g) => (
+            <div key={g.kind} className="pp-group">
+              <span className="pp-label">{g.label}</span>
+              {s.playNames.map((name, i) =>
+                s.playKinds[i] === g.kind ? (
+                  <button
+                    key={name}
+                    className={`pp-btn ${i === s.selectedPlay ? 'sel' : ''}`}
+                    disabled={!s.playAllowed[i]}
+                    onClick={() => {
+                      c.selectPlay(i);
+                      setOpen(false);
+                    }}
+                  >
+                    {name}
+                  </button>
+                ) : null,
+              )}
+            </div>
+          ))}
+          {s.playAllowed.some((a) => !a) && <div className="pp-note">Greyed out: not in your OC's playbook, or no runs in a no-run zone.</div>}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -75,14 +119,17 @@ export function Overlay({ controller: c }: { controller: GameController }) {
           <span className="tut-step">
             {tut.step}/{tut.total}
           </span>
-          <span className="tut-title">{tut.done ? `${tut.done} ✓` : tut.title}</span>
+          <span className="tut-title">
+            {tut.done ? `${tut.done} ✓` : tut.title}
+            {!tut.done && tut.steps && <span className="tut-steps"> {tut.steps}</span>}
+          </span>
           <span className="tut-text">{tut.done ? 'Nice! Lesson complete.' : tut.text}</span>
         </div>
       )}
 
       {s.screen === 'tutorialDone' && (
         <Card title="TRAINING COMPLETE" tone="good">
-          <div className="card-detail">You know the basics. Time to see how the league finished last season.</div>
+          <div className="card-detail">{s.tutorialReplay ? 'Lessons done. Back to your team.' : 'You know the basics. Time to see how the league finished last season.'}</div>
           <button className="btn" onClick={() => c.finishTutorial(false)}>
             CONTINUE
           </button>
@@ -93,7 +140,7 @@ export function Overlay({ controller: c }: { controller: GameController }) {
         <>
           <div className="prompt">TOUCH FIELD TO SNAP</div>
           <div className="playbar">
-            <span className="chip sel">PLAY: {s.playNames[s.selectedPlay]}</span>
+            <PlayPicker s={s} c={c} />
             <span className="def-read">DEF: {s.defenseLabel}</span>
             {s.coachNote && <span className="coach-note">{s.coachNote}</span>}
           </div>
@@ -104,6 +151,7 @@ export function Overlay({ controller: c }: { controller: GameController }) {
         <>
           <DipMeter s={s} />
           <div className="carrier">{s.carrierLabel}</div>
+          {s.passNote && <div className="pass-note">{s.passNote}</div>}
           {s.passClock !== null && <div className={`passclock ${s.passClock <= 2 ? 'hot' : ''}`}>{s.passClock}</div>}
         </>
       )}
@@ -191,7 +239,7 @@ export function Overlay({ controller: c }: { controller: GameController }) {
             )}
           </div>
           <div className="card-sub" style={{ marginTop: 10 }}>
-            {s.mode === 'career' ? 'Quitting ends this game with no XP' : s.mode === 'tutorial' ? 'Skipping goes straight to the league result' : 'Leaving ends the current game'}
+            {s.mode === 'career' ? 'Quitting ends this game with no XP' : s.mode === 'tutorial' ? (s.tutorialReplay ? 'Skipping ends this lesson' : 'Skipping goes straight to the league result') : 'Leaving ends the current game'}
           </div>
         </Card>
       )}

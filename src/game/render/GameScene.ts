@@ -104,8 +104,13 @@ export class GameScene extends Phaser.Scene {
   private handoffLabel!: Phaser.GameObjects.Text;
   /** 'RUN' over the designed runner's arrow on a run play, before a handoff is chosen. */
   private runLabel!: Phaser.GameObjects.Text;
+  /** Labels over pass arrows (PASS / NO), the second QB, and the aim preview (BACKWARD, ILLEGAL...). */
+  private passLabels: Phaser.GameObjects.Text[] = [];
+  private qb2Label!: Phaser.GameObjects.Text;
+  private aimLabel!: Phaser.GameObjects.Text;
   private lastSim: Simulation | null = null;
   private lastScreen = '';
+  private lastPlay = '';
   private pulledBy: number | null = null;
   private camX = 0;
   /** Looks of the current match; texture prefixes by `team|look` ('team|' = kit stand-in). */
@@ -154,6 +159,11 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0.5, 1)
       .setDepth(30501)
       .setVisible(false);
+    const label = (color: string, size = 16) =>
+      this.add.text(0, 0, '', { fontFamily: PIXEL_FONT, fontSize: `${size}px`, color, stroke: '#000000', strokeThickness: 5 }).setOrigin(0.5, 1).setDepth(30501).setVisible(false);
+    this.passLabels = [label('#ffffff'), label('#ffffff')];
+    this.qb2Label = label('#c58bff', 14).setText('2ND QB');
+    this.aimLabel = label('#ffffff', 14).setDepth(30002);
     this.controller.pickHandoffTarget = (x, y) => this.pickHandoffTarget(x, y);
 
     this.input.addPointer(2);
@@ -174,10 +184,12 @@ export class GameScene extends Phaser.Scene {
     this.controller.update(dt, performance.now());
     const sim = this.controller.sim;
     const screen = this.controller.currentScreen;
-    if (sim !== this.lastSim || screen !== this.lastScreen) {
+    // Redraw the play diagram for a new play, a new screen, or a play picked before the snap.
+    if (sim !== this.lastSim || screen !== this.lastScreen || sim.setup.playCall.name !== this.lastPlay) {
       if (sim !== this.lastSim) this.pulledBy = null;
       this.lastSim = sim;
       this.lastScreen = screen;
+      this.lastPlay = sim.setup.playCall.name;
       this.drawMarkers(sim, screen === 'presnap' || screen === 'menu');
     }
     for (const e of this.controller.consumeFx()) this.handleFx(e, sim);
@@ -211,8 +223,12 @@ export class GameScene extends Phaser.Scene {
     // Bold route lines: dark outline, bright line, arrowhead at the end. On a run play the
     // designed runner's line is blue so you can see who takes the handoff.
     const runner = sim.designedRunner();
+    const q2 = sim.secondQb();
     for (const path of sim.routePreview()) {
-      const isRunner = !!runner && path[0].x === runner.alignment.x && path[0].y === runner.alignment.y;
+      const from = (p: Player | null) => !!p && path[0].x === p.alignment.x && path[0].y === p.alignment.y;
+      // Blue: who carries the ball on a run (designed runner, the QB on a QB run). Purple: the second QB's drop.
+      const isRunner = from(runner) || (!!sim.setup.playCall.qbRun && from(sim.qb()));
+      const isQb2 = from(q2);
       const pts = path.map((p) => ({ x: p.x * PX, y: p.y * PY }));
       const end = pts[pts.length - 1];
       const prev = pts[pts.length - 2];
@@ -224,8 +240,8 @@ export class GameScene extends Phaser.Scene {
         r.fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
       };
       for (const [width, color, alpha] of [
-        [9, isRunner ? 0x0b1a3a : 0x0b2a0b, 0.7],
-        [5, isRunner ? 0x4fb3ff : 0x7cff4f, 1],
+        [9, isQb2 ? 0x24113a : isRunner ? 0x0b1a3a : 0x0b2a0b, 0.7],
+        [5, isQb2 ? 0xc58bff : isRunner ? 0x4fb3ff : 0x7cff4f, 1],
       ] as const) {
         r.lineStyle(width, color, alpha);
         r.beginPath();
@@ -278,6 +294,21 @@ export class GameScene extends Phaser.Scene {
       case 'handoff': {
         const p = at(e.playerId);
         if (p) this.popup(p.pos.x, p.pos.y, 'HANDOFF!', '#ffffff', 10);
+        break;
+      }
+      case 'illegalPass': {
+        const p = at(e.playerId);
+        if (p) this.popup(p.pos.x, p.pos.y, 'ILLEGAL PASS', '#ff4f6d', 10);
+        break;
+      }
+      case 'tuck': {
+        const p = at(e.playerId);
+        if (p) this.popup(p.pos.x, p.pos.y, 'RUN!', '#4fb3ff', 10);
+        break;
+      }
+      case 'throw': {
+        const p = e.passerId !== undefined ? at(e.passerId) : null;
+        if (p && e.forward === false) this.popup(p.pos.x, p.pos.y, 'BACK PASS', '#7cff4f', 9);
         break;
       }
       case 'handoffCancel': {
@@ -354,7 +385,19 @@ export class GameScene extends Phaser.Scene {
     const g = this.aimGfx;
     g.clear();
     const prev = this.controller.aimPreview();
+    this.aimLabel.setVisible(!!prev);
     if (!prev) return;
+    // Pass rules at a glance: yellow = forward pass, green = backward pass, red = not allowed (and why).
+    const col = !prev.legal ? 0xff4f6d : prev.forward ? 0xffd23f : 0x7cff4f;
+    const text = !prev.legal ? (prev.reason ?? 'ILLEGAL').toUpperCase() : prev.forward ? '' : 'BACKWARD PASS';
+    this.aimLabel
+      .setText(text)
+      .setColor(!prev.legal ? '#ff4f6d' : '#7cff4f')
+      .setVisible(!!text)
+      .setPosition(prev.target.x * PX, prev.target.y * PY - Math.max(10, prev.spread * PY) - 4);
+    const view = this.cameras.main.worldView;
+    const half = this.aimLabel.width / 2;
+    if (view.width > 0) this.aimLabel.x = Math.min(Math.max(this.aimLabel.x, view.x + half + 4), view.right - half - 4);
     for (const pt of prev.points) {
       g.fillStyle(0x000000, 0.18).fillRect(pt.x * PX - 1, pt.y * PY - 1, 2, 2);
     }
@@ -370,9 +413,9 @@ export class GameScene extends Phaser.Scene {
     const t = prev.target;
     const w = Math.max(22, prev.spread * 2 * PX);
     const h = Math.max(10, prev.spread * 2 * PY);
-    g.fillStyle(0xffd23f, 0.18).fillEllipse(t.x * PX, t.y * PY, w, h);
-    g.lineStyle(2, 0xffd23f, 1).strokeEllipse(t.x * PX, t.y * PY, w, h);
-    g.fillStyle(0xffd23f, 1).fillRect(t.x * PX - 2, t.y * PY - 2, 4, 4);
+    g.fillStyle(col, 0.18).fillEllipse(t.x * PX, t.y * PY, w, h);
+    g.lineStyle(2, col, 1).strokeEllipse(t.x * PX, t.y * PY, w, h);
+    g.fillStyle(col, 1).fillRect(t.x * PX - 2, t.y * PY - 2, 4, 4);
   }
 
   /** Arrow tip position (world px) above a handoff target. */
@@ -389,18 +432,38 @@ export class GameScene extends Phaser.Scene {
     const g = this.handoffGfx;
     g.clear();
     const chosen = sim.handoff ? sim.byId(sim.handoff.targetId) : null;
-    const targets = chosen ? [chosen] : this.controller.handoffTargets().map((id) => sim.byId(id)!);
+    const pitches = chosen ? [] : this.controller.pitchTargets();
+    const targets = chosen ? [chosen] : this.controller.handoffTargets().map((id) => sim.byId(id)!).filter((p) => !pitches.some((t) => t.id === p.id));
     const bob = Math.sin(this.time.now / 140) * 3;
-    for (const p of targets) {
+    const arrow = (p: Player, color: number) => {
       const { x, y } = this.arrowAt(p);
       const tip = y + bob;
       const tri = (w: number, h: number, dy: number) => g.fillTriangle(x - w, tip - h + dy, x + w, tip - h + dy, x, tip + dy);
       g.fillStyle(0x0b2a0b, 0.85);
       tri(13, 18, 3);
       g.fillRect(x - 6, tip - 30, 12, 15);
-      g.fillStyle(chosen ? 0xffffff : 0xffd23f, 1);
+      g.fillStyle(color, 1);
       tri(9, 13, 0);
       g.fillRect(x - 3, tip - 26, 6, 13);
+    };
+    for (const p of targets) arrow(p, chosen ? 0xffffff : 0xffd23f);
+    // Pass arrows (double QB, option pitch): green = backward pass, yellow = the forward pass, red = not allowed.
+    this.passLabels.forEach((l, i) => {
+      const t = pitches[i];
+      const p = t ? sim.byId(t.id) : null;
+      l.setVisible(!!p);
+      if (!t || !p) return;
+      arrow(p, !t.legal ? 0xff4f6d : t.forward ? 0xffd23f : 0x7cff4f);
+      const { x, y } = this.arrowAt(p);
+      l.setText(t.legal ? 'PASS' : 'NO').setColor(t.legal ? '#ffffff' : '#ff4f6d').setPosition(x, y - 30 + bob);
+    });
+    // The second QB is marked until he has thrown or run with the ball.
+    const q2 = sim.secondQb();
+    const markQ2 = !!q2 && sim.phase !== 'dead' && sim.carrier() !== q2 && !sim.passes.some((x) => x.passerId === q2.id) && sim.runnerId !== q2.id && !pitches.some((t) => t.id === q2.id);
+    this.qb2Label.setVisible(markQ2);
+    if (markQ2) {
+      const { x, y } = this.arrowAt(q2!);
+      this.qb2Label.setPosition(x, y + 6);
     }
     const designed = sim.designedRunner();
     const showRun = !chosen && !!designed && targets.includes(designed);
@@ -419,7 +482,7 @@ export class GameScene extends Phaser.Scene {
   /** The handoff target whose arrow (or body) is under a tap, in screen px. */
   private pickHandoffTarget(sx: number, sy: number): number | null {
     const sim = this.controller.sim;
-    const ids = sim.handoff ? [sim.handoff.targetId] : this.controller.handoffTargets();
+    const ids = sim.handoff ? [sim.handoff.targetId] : [...this.controller.pitchTargets().map((t) => t.id), ...this.controller.handoffTargets()];
     if (!ids.length) return null;
     const cam = this.cameras.main;
     const w = cam.getWorldPoint(sx, sy);

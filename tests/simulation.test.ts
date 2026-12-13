@@ -139,7 +139,7 @@ describe('passing, catching and control transfer', () => {
     stepFor(sim, 0.6);
     const qb = sim.qb()!;
     for (const p of sim.players) if (p.team === 'home' && p !== qb) { p.pos = { x: 1, y: 1 }; p.route = null; }
-    sim.throwTo({ x: qb.pos.x - 6, y: 15 });
+    sim.throwTo({ x: qb.pos.x + 8, y: 15 });
     stepFor(sim, 3, () => sim.phase === 'dead');
     expect(sim.result?.kind).toBe('incomplete');
     expect(sim.controlledId).toBe(qb.id);

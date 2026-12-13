@@ -4,10 +4,10 @@ import { ATTR_KEYS } from '../src/game/career/config';
 import { parsePool, type PlayerPool } from '../src/game/career/pool';
 import { applyMatch } from '../src/game/career/season';
 import { emptyStats, type PlayerStats } from '../src/game/career/stats';
-import { addCoachXp, addSpecialtyXp, coachStars, knownCoverages, knownPlays, newCoachProgress, specialtyLevel } from '../src/game/career/coaching/coach';
+import { addCoachXp, addSpecialtyXp, coachStars, knownCoverages, knownPlays, knownRunPlays, newCoachProgress, specialtyLevel } from '../src/game/career/coaching/coach';
 import { pairChemistry, staffChemistry } from '../src/game/career/coaching/chemistry';
-import { COACHING_CONFIG } from '../src/game/career/coaching/config';
-import { chooseCoverage, chooseOffensePlay, MatchCoaching, type CoachingLog, type PlayContext } from '../src/game/career/coaching/playcalling';
+import { COACHING_CONFIG, RUN_PROFILES } from '../src/game/career/coaching/config';
+import { chooseCoverage, chooseOffensePlay, MatchCoaching, recommendPlays, type CoachingLog, type PlayContext } from '../src/game/career/coaching/playcalling';
 import { sanitizeCoach, type Coach } from '../src/game/career/coaching/schema';
 import { assignCoach, careerChemistry, coachingContext, type CoachLibrary } from '../src/game/career/coaching/staff';
 import { applyTraining, coachingBonus, positionFit, trainingSources } from '../src/game/career/coaching/training';
@@ -42,7 +42,7 @@ function bestCallRate(c: Coach, chemistry = 50, n = 3000): number {
   let good = 0;
   for (let i = 0; i < n; i++) {
     const defense = rng.chance(0.5) ? 'man' : 'cover2';
-    const d = chooseOffensePlay({ coach: c, prog: newCoachProgress(c) }, ctx, defense, { man: 3, zone: 3 }, personnel, {}, null, chemistry, rng);
+    const d = chooseOffensePlay({ coach: c, prog: newCoachProgress(c) }, ctx, defense, { man: 3, zone: 3 }, personnel, {}, null, chemistry, rng, Object.keys(PLAY_VS));
     const best = Object.keys(d.scores).sort((a, b) => PLAY_VS[b][defense] - PLAY_VS[a][defense])[0];
     if (PLAY_VS[d.play][defense] >= PLAY_VS[best][defense] - 0.05) good++;
   }
@@ -295,5 +295,44 @@ describe('training specialties', () => {
     const stats = Object.fromEntries(c.roster.map((id) => [id, emptyStats()]));
     const after = applyMatch(c, pl, { opponent: 'X', home: 7, away: 0, stats });
     expect(after.matches[0].coaching).toBeUndefined();
+  });
+});
+
+describe('OC runs and double QB plays', () => {
+  const runShare = (style: Coach['offenseStyle'], c2: PlayContext = ctx, n = 1500) => {
+    const c = coach({ id: `oc-${style}`, offenseStyle: style, stars: 3 });
+    const rng = new Rng(3);
+    let runs = 0;
+    for (let i = 0; i < n; i++) {
+      const d = chooseOffensePlay({ coach: c, prog: newCoachProgress(c) }, c2, rng.chance(0.5) ? 'man' : 'cover2', { man: 3, zone: 3 }, personnel, {}, null, 50, rng);
+      if (d.play in RUN_PROFILES && RUN_PROFILES[d.play].kind === 'run') runs++;
+    }
+    return runs / n;
+  };
+
+  it('the OC knows a style-based set of runs (more with stars) and calls them at a sensible rate', () => {
+    const c = coach({ id: 'g1', offenseStyle: 'ground', stars: 1 });
+    const c5 = coach({ id: 'g5', offenseStyle: 'ground', stars: 5 });
+    expect(knownRunPlays(c).length).toBeLessThan(knownRunPlays(c5).length);
+    expect(knownRunPlays(c)[0]).toBe(COACHING_CONFIG.offenseStyles.ground.runBook[0]);
+    const balanced = runShare('balanced');
+    expect(balanced).toBeGreaterThan(0.15);
+    expect(balanced).toBeLessThan(0.6);
+    expect(runShare('ground')).toBeGreaterThan(runShare('deep'));
+    // Third and long: fewer runs than first and ten.
+    expect(runShare('balanced', { ...ctx, down: 3, toGo: 14 })).toBeLessThan(balanced);
+  });
+
+  it('never calls a play that is not available, and recommends plays that fit the lineup', () => {
+    const c = coach({ id: 'cr', offenseStyle: 'creative', stars: 5 });
+    const rng = new Rng(5);
+    for (let i = 0; i < 300; i++) {
+      const d = chooseOffensePlay({ coach: c }, ctx, 'man', { man: 1, zone: 1 }, personnel, {}, null, 50, rng, ['VERTS', 'SLANTS']);
+      expect(['VERTS', 'SLANTS']).toContain(d.play);
+    }
+    const fastQb = recommendPlays({ coach: c }, { ...personnel, qbSpeed: 0.95, qb2Arm: 0.2, speed: 0.3, agility: 0.3 });
+    expect(RUN_PROFILES[fastQb[0].play].needs).toBe('qbLegs');
+    const armedWr = recommendPlays({ coach: c }, { ...personnel, qbSpeed: 0.2, qb2Arm: 0.95, speed: 0.3, agility: 0.3 });
+    expect(RUN_PROFILES[armedWr[0].play].needs).toBe('qb2Arm');
   });
 });

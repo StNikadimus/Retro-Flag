@@ -4,14 +4,14 @@ import { DEFAULT_RULES, type RulesConfig } from './config/rules';
 import { TUNING } from './config/tuning';
 import { DEFAULT_GESTURES, GestureRecognizer, type GestureEvent } from './input/GestureRecognizer';
 import { Match, formatClock, type NextStep, type PlayOutcome } from './sim/Match';
-import { clamp, type Vec2, type Vec3 } from './sim/math';
-import { ALL_CALLS, PLAY_CALLS, defenseLabel, pickPlayCall } from './sim/playbook';
+import { clamp, type Vec2 } from './sim/math';
+import { ALL_CALLS, PLAY_CALLS, RUN_CALLS, defenseLabel, pickPlayCall, playKind } from './sim/playbook';
 import { Rng } from './sim/rng';
 import { Simulation } from './sim/Simulation';
 import { TEAMS, type RosterEntry } from './sim/teams';
 import type { DefenseRole, OffenseRole, SimEvent } from './sim/types';
 import { MatchStatsTracker, type PlayerStats } from './career/stats';
-import { LESSONS, Tutorial } from './career/tutorial';
+import { Tutorial } from './career/tutorial';
 import type { CoachingLog, MatchCoaching, PlayContext } from './career/coaching/playcalling';
 import { Store, type GameMode, type Screen } from '../ui/store';
 import type { MatchLooks } from './render/looks';
@@ -100,6 +100,10 @@ export class GameController {
       ballOnText: '',
       playNames: ALL_CALLS.map((p) => p.name),
       selectedPlay: this.selectedPlay,
+      playKinds: ALL_CALLS.map(playKind),
+      playAllowed: ALL_CALLS.map(() => true),
+      playLocked: false,
+      passNote: null,
       defenseLabel: '',
       isSet: false,
       isConversion: false,
@@ -113,6 +117,7 @@ export class GameController {
       paused: false,
       mode: 'exhibition',
       tutorial: null,
+      tutorialReplay: false,
       coachNote: null,
     });
     this.pushHud();
@@ -155,10 +160,11 @@ export class GameController {
     this.newGame();
   }
 
-  /** The guided tutorial, played with the user's lineup in real plays. */
-  startTutorial(setup: CareerGameSetup): void {
+  /** The guided tutorial, played with the user's lineup in real plays (`only`: replay just these lessons). */
+  startTutorial(setup: CareerGameSetup, only?: string[]): void {
     this.setMode('tutorial', setup);
-    this.tutorial = new Tutorial();
+    this.tutorial = new Tutorial(only);
+    this.store.set({ tutorialReplay: !!only?.length });
     this.newGame();
   }
 
@@ -200,7 +206,7 @@ export class GameController {
     const t = this.tutorial;
     const l = t?.lesson;
     this.store.set({
-      tutorial: t && l ? { step: t.index + 1, total: LESSONS.length, title: l.title, text: l.text, done: t.justDone } : null,
+      tutorial: t && l ? { step: t.index + 1, total: t.lessons.length, title: l.title, text: l.text, done: t.justDone, steps: l.done.length > 1 ? `${l.done.filter((x) => t.progress.has(x)).length}/${l.done.length}` : null } : null,
     });
   }
 
@@ -233,17 +239,34 @@ export class GameController {
     this.setScreen('menu');
   }
 
-  selectPlay(i: number): void {
-    this.selectedPlay = clamp(i, 0, ALL_CALLS.length - 1);
-    this.sim.setPlayCall(ALL_CALLS[this.selectedPlay]);
-    this.store.set({ selectedPlay: this.selectedPlay });
+  /** Plays that may be called now: runs and double QB plays (which include a pitch) are not allowed in a no-run zone. */
+  playAllowed(i: number): boolean {
+    const call = ALL_CALLS[i];
+    if (!call || (playKind(call) !== 'pass' && !this.match.runAllowed())) return false;
+    // Career: only plays in your OC's playbook.
+    const book = this.activeCoaching()?.playbook();
+    return !book || book.includes(call.name);
   }
 
-  /** The QB still has (or is receiving) the snap and has not thrown: drags aim a pass. */
+  /** The user's own play call before the snap (overrides the OC's call). */
+  selectPlay(i: number): boolean {
+    if (this.screen !== 'presnap' || this.sim.phase !== 'presnap' || !this.playAllowed(i) || this.tutorial?.lesson?.play) return false;
+    this.selectedPlay = clamp(i, 0, ALL_CALLS.length - 1);
+    this.sim.setPlayCall(ALL_CALLS[this.selectedPlay]);
+    this.activeCoaching()?.userCalled();
+    this.store.set({ selectedPlay: this.selectedPlay, coachNote: null });
+    return true;
+  }
+
+  /** The user's passer has (or the QB is receiving) the ball in the pocket: drags aim a pass. */
   canAim(): boolean {
     const sim = this.sim;
-    const qb = sim.qb();
-    return sim.phase === 'live' && !sim.passThrown && !sim.handoff && sim.isQbPhase() && !!qb && sim.controlledId === qb.id;
+    if (sim.phase !== 'live' || sim.handoff) return false;
+    if (sim.ball.state === 'snap') {
+      const qb = sim.qb();
+      return !!qb && sim.controlledId === qb.id && sim.setup.playCall.qbRun !== 'keep';
+    }
+    return sim.canThrow();
   }
 
   /** Teammates with a handoff arrow right now (the user's QB has the ball). */
@@ -252,6 +275,33 @@ export class GameController {
     const qb = sim.qb();
     if (this.screen !== 'live' || !qb || sim.controlledId !== qb.id) return [];
     return sim.handoffTargets().map((p) => p.id);
+  }
+
+  /**
+   * Pass arrows: the second QB (or pitch man) for the QB, the QB for the second QB.
+   * `legal`: the rules allow that pass now; `forward`: it would be the play's forward pass.
+   */
+  pitchTargets(): { id: number; legal: boolean; forward: boolean; reason: string | null }[] {
+    const sim = this.sim;
+    const p = sim.pitcher();
+    if (this.screen !== 'live' || !p || sim.controlledId !== p.id) return [];
+    return sim.pitchTargets().map((r) => {
+      const leg = sim.passLegality(sim.pitchPoint(r), p);
+      return { id: r.id, legal: leg.ok, forward: leg.forward, reason: leg.reason };
+    });
+  }
+
+  /** Tap on an arrow: a pass arrow throws to him, a handoff arrow hands off. */
+  tapArrow(targetId: number): boolean {
+    const sim = this.sim;
+    if (this.screen !== 'live') return false;
+    if (!sim.handoff && sim.pitchTargets().some((r) => r.id === targetId)) {
+      const ok = sim.requestPitch(targetId);
+      this.aim = null;
+      sim.aimTarget = null;
+      return ok;
+    }
+    return this.tapHandoff(targetId);
   }
 
   /** Tap on a handoff arrow: hand off to that teammate (tap the same one again to call it off). */
@@ -324,13 +374,19 @@ export class GameController {
     switch (e.type) {
       case 'lateral': {
         this.tutorialSignal('move');
+        if (sim.runnerId !== null && sim.controlledId === sim.runnerId) this.tutorialSignal('runSteer');
         const yards = Math.sign(e.dy) * clamp(Math.abs(e.dy) * lat.swipeYardsPerPx, lat.minSwipeYards, lat.maxSwipeYards);
         sim.nudgeLateral(yards);
         break;
       }
-      case 'spin':
-        sim.requestSpin();
+      case 'spin': {
+        // In the pocket a forward swipe tucks the ball and runs, where the play allows it.
+        const tuck = sim.canTuck();
+        if (tuck.ok) sim.requestTuck();
+        else if (tuck.reason && sim.controlledId === sim.passer()?.id) sim.illegalPass = { reason: tuck.reason, time: sim.time };
+        else sim.requestSpin();
         break;
+      }
       case 'dipStart':
         sim.dipHeld = true;
         break;
@@ -362,14 +418,17 @@ export class GameController {
         break;
       case 'steer':
         if (this.steerAnchor !== null) sim.setLateralTarget(this.steerAnchor + e.dy * lat.steerYardsPerPx);
-        if (Math.abs(e.dy) > 12) this.tutorialSignal('move');
+        if (Math.abs(e.dy) > 12) {
+          this.tutorialSignal('move');
+          if (sim.runnerId !== null && sim.controlledId === sim.runnerId) this.tutorialSignal('runSteer');
+        }
         break;
       case 'steerEnd':
         this.steerAnchor = null;
         break;
       case 'tap': {
         const id = this.pickHandoffTarget?.(e.x, e.y) ?? null;
-        if (id !== null) this.tapHandoff(id);
+        if (id !== null) this.tapArrow(id);
         break;
       }
     }
@@ -380,7 +439,7 @@ export class GameController {
    * finger back (and down) aims the ball forward (and up).
    */
   aimTarget(): Vec2 | null {
-    const qb = this.sim.qb();
+    const qb = this.sim.passer() ?? this.sim.qb();
     if (!qb || !this.aim) return null;
     const k = TUNING.pass.aimYardsPerPx;
     return this.sim.clampAim({
@@ -389,7 +448,7 @@ export class GameController {
     });
   }
 
-  aimPreview(): { target: Vec2; points: Vec3[]; spread: number } | null {
+  aimPreview(): ReturnType<Simulation['previewThrow']> {
     const t = this.aimTarget();
     return t ? this.sim.previewThrow(t) : null;
   }
@@ -486,8 +545,8 @@ export class GameController {
   private createSim(): Simulation {
     // The game calls the play: a run play 40% of the time where runs are legal, otherwise a pass
     // play; a random one of its kind, never the same twice in a row.
-    const pick = pickPlayCall(this.rng, this.match.runAllowed(), TUNING.playCalling.runShare, this.selectedPlay);
-    const run = pick.run;
+    const runAllowed = this.match.runAllowed();
+    const pick = pickPlayCall(this.rng, runAllowed, TUNING.playCalling.runShare, this.selectedPlay);
     let next = pick.index;
     // In a career game the opponent's coach calls their defense and your OC calls the play.
     const coaching = this.activeCoaching();
@@ -496,17 +555,25 @@ export class GameController {
     if (coaching) {
       defense = coaching.opponentDefense();
     }
-    // On a pass play your OC picks which pass play.
-    if (coaching && defense && !run) {
-      const call = coaching.callPlay(this.playContext(), defense, PLAY_CALLS.map((p) => p.name));
-      const i = call ? PLAY_CALLS.findIndex((p) => p.name === call.play) : -1;
+    // Your OC calls the play from his playbook: passes, runs and double QB plays (no runs or pitches in a no-run zone).
+    if (coaching && defense) {
+      const available = ALL_CALLS.filter((c) => runAllowed || playKind(c) === 'pass').map((p) => p.name);
+      const call = coaching.callPlay(this.playContext(), defense, available);
+      const i = call ? ALL_CALLS.findIndex((p) => p.name === call.play) : -1;
       if (call && i >= 0) {
         next = i;
         coachNote = call.note;
       }
     }
+    // Tutorial: the lesson's play, otherwise a pass play or a handoff run.
+    const lesson = this.tutorial?.lesson;
+    if (lesson?.play) next = Math.max(0, ALL_CALLS.findIndex((p) => p.name === lesson.play));
+    else if (this.tutorial) {
+      const pool = [...PLAY_CALLS, ...(runAllowed ? RUN_CALLS : [])];
+      next = ALL_CALLS.indexOf(pool[this.rng.int(pool.length)]);
+    }
     this.selectedPlay = next;
-    this.store?.set({ selectedPlay: next, coachNote });
+    this.store?.set({ selectedPlay: next, coachNote, playKinds: ALL_CALLS.map(playKind), playAllowed: ALL_CALLS.map((_, i) => this.playAllowed(i)), playLocked: !!lesson?.play });
     const setup = this.match.setupFor(ALL_CALLS[next], this.rng.int(1e9), defense);
     this.restAtBreaks();
     const tired = <R extends string>(side: 'home' | 'away', list?: { role: R; number: number; name: string; attrs: Attributes }[]) =>
@@ -594,12 +661,26 @@ export class GameController {
     const sim = this.sim;
     if (e.type === 'spin') this.tutorialSignal('spin');
     else if (e.type === 'throw') this.tutorialSignal('throw');
+    else if (e.type === 'handoff') this.tutorialSignal('handoff');
+    else if (e.type === 'illegalPass') this.tutorialSignal('illegalBlocked');
     else if (e.type === 'catch' && sim.byId(e.playerId)?.team === 'home') {
-      this.tutorialCatchX = sim.byId(e.playerId)!.pos.x;
-      this.tutorialSignal('catch');
+      const catcher = sim.byId(e.playerId)!;
+      const thrower = sim.byId(sim.ball.throwerId);
+      const last = sim.passes[sim.passes.length - 1];
+      const q2 = sim.secondQb();
+      if (q2 && catcher === q2 && thrower?.role === 'QB') this.tutorialSignal('toQb2');
+      else if (q2 && thrower === q2 && catcher.role === 'QB') this.tutorialSignal('backToQb1');
+      else if (q2 && thrower === q2 && last?.forward) this.tutorialSignal('qb2Catch');
+      if (last?.forward) {
+        this.tutorialCatchX = catcher.pos.x;
+        this.tutorialSignal('catch');
+      }
     } else if (e.type === 'touchdown' && sim.byId(e.playerId)?.team === 'home') this.tutorialSignal('touchdown');
     else if (e.type === 'dead') {
-      if (e.result.completed && this.tutorialCatchX !== null && (e.result.spotX - this.tutorialCatchX) * sim.field.dir('home') >= 3) this.tutorialSignal('yac');
+      const dir = sim.field.dir('home');
+      if (e.result.completed && this.tutorialCatchX !== null && (e.result.spotX - this.tutorialCatchX) * dir >= 3) this.tutorialSignal('yac');
+      const ran = !sim.forwardPassUsed && sim.passes.length + (sim.runnerId !== null ? 1 : 0) > 0;
+      if (ran && e.result.team === 'home' && !e.result.intercepted && (e.result.spotX - sim.setup.los) * dir >= 3 && e.result.kind !== 'fumble') this.tutorialSignal('runGain');
       this.tutorialSignal('playEnd');
     }
   }
@@ -642,7 +723,8 @@ export class GameController {
       energy: Math.round(sim.energy * 50) * 2,
       dipping: !!c?.dipping,
       passClock,
-      carrierLabel: c ? `${c.role === 'QB' ? 'QB ' : ''}#${c.number} ${c.name.toUpperCase()}` : '',
+      carrierLabel: c ? `${c.role === 'QB' ? 'QB ' : c === sim.secondQb() ? '2ND QB ' : ''}#${c.number} ${c.name.toUpperCase()}` : '',
+      passNote: this.screen === 'live' && sim.illegalPass && sim.time - sim.illegalPass.time < 2 ? sim.illegalPass.reason : null,
     });
   }
 }

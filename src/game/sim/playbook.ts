@@ -10,7 +10,7 @@ import type { DefenseCallName, OffenseRole, PlayCall, RouteInstance, TeamSide, D
 export interface RouteDef {
   label: string;
   points: [number, number][];
-  after: 'continue' | 'sit';
+  after: 'continue' | 'sit' | 'screen';
 }
 
 export const ROUTES: Record<string, RouteDef> = {
@@ -28,6 +28,15 @@ export const ROUTES: Record<string, RouteDef> = {
   sweepSet: { label: 'Sweep set', points: [[-3.3, 3]], after: 'sit' },
   diveSet: { label: 'Dive set', points: [[-3, 2.2]], after: 'sit' },
   jetSet: { label: 'Jet set', points: [[-3.5, 9]], after: 'sit' },
+  rbSet: { label: 'Back set', points: [[0.6, 0]], after: 'sit' },
+  // Screens (legal in flag: no contact): step up, then stand between a defender and the ball.
+  screen: { label: 'Screen', points: [[1.5, 0]], after: 'screen' },
+  screenOut: { label: 'Screen out', points: [[2, -2]], after: 'screen' },
+  screenIn: { label: 'Screen in', points: [[2, 3]], after: 'screen' },
+  // Double QB: the second QB drops back behind the QB (so the first pass goes backward).
+  qb2Drop: { label: 'QB2 drop', points: [[0.8, 0.5], [-7, 3]], after: 'sit' },
+  // Option: the pitch man trails the QB, outside and a step behind.
+  pitchSet: { label: 'Pitch', points: [[-1, -1.5]], after: 'sit' },
 };
 
 export const PLAY_CALLS: PlayCall[] = [
@@ -38,27 +47,64 @@ export const PLAY_CALLS: PlayCall[] = [
   { name: 'MESH', routes: { X: 'drag', Y: 'post', Z: 'in', C: 'curl' }, centerBreak: -1 },
 ];
 
-/** Run plays: one designed runner sets up for the handoff, the others run real routes (passing stays possible). */
+/**
+ * Handoff run plays: one designed runner sets up for the handoff, screeners get in the
+ * defenders' way and the receivers clear out coverage (passing stays possible).
+ */
 export const RUN_CALLS: PlayCall[] = [
-  { name: 'RUN SWEEP', routes: { X: 'go', Y: 'sweepSet', Z: 'out', C: 'curl' }, centerBreak: 1, run: 'Y' },
-  { name: 'RUN DIVE', routes: { X: 'slant', Y: 'flat', Z: 'go', C: 'diveSet' }, centerBreak: 1, run: 'C' },
-  { name: 'RUN JET', routes: { X: 'curl', Y: 'seam', Z: 'jetSet', C: 'out' }, centerBreak: -1, run: 'Z' },
+  { name: 'RUN SWEEP', routes: { X: 'screenIn', Y: 'sweepSet', Z: 'go', C: 'screen' }, centerBreak: 1, run: 'Y' },
+  { name: 'INSIDE RUN', routes: { X: 'go', Y: 'screenIn', Z: 'go', C: 'diveSet' }, centerBreak: 1, run: 'C' },
+  { name: 'OUTSIDE RUN', routes: { X: 'go', Y: 'screen', Z: 'jetSet', C: 'screenOut' }, centerBreak: -1, run: 'Z' },
+  { name: 'RB HANDOFF', routes: { X: 'go', Y: 'rbSet', Z: 'slant', C: 'screen' }, centerBreak: 1, run: 'Y', formation: { Y: [7.5, 15] } },
 ];
 
-/** Every play the game can call: the pass plays first, then the run plays. */
-export const ALL_CALLS: PlayCall[] = [...PLAY_CALLS, ...RUN_CALLS];
+/**
+ * Designed QB runs. Official flag rules keep the QB behind the line; these plays are the
+ * house-rule exception (rules.designedQbRuns), and like every run they are not allowed in a no-run zone.
+ */
+export const QB_RUN_CALLS: PlayCall[] = [
+  { name: 'QB RUN', routes: { X: 'go', Y: 'screen', Z: 'go', C: 'screen' }, centerBreak: 1, qbRun: 'keep' },
+  { name: 'OPTION RUN', routes: { X: 'go', Y: 'pitchSet', Z: 'go', C: 'screenIn' }, centerBreak: 1, qbRun: 'option', pitch: 'Y', formation: { Y: [5.5, 20.5] } },
+  { name: 'QB SCRAMBLE', routes: { X: 'go', Y: 'go', Z: 'go', C: 'curl' }, centerBreak: 1, qbRun: 'scramble' },
+];
+
+/** Double QB plays (passes): the QB throws backward to the second QB, who can pass forward, pass back or run. */
+export const DOUBLE_QB_CALLS: PlayCall[] = [
+  { name: 'DOUBLE QB', routes: { X: 'post', Y: 'qb2Drop', Z: 'go', C: 'out' }, centerBreak: 1, qb2: 'Y' },
+  { name: 'DOUBLE QB WIDE', routes: { X: 'go', Y: 'post', Z: 'qb2Drop', C: 'curl' }, centerBreak: -1, qb2: 'Z' },
+];
+
+/** Every play the game can call: pass plays, handoff runs, QB runs, then double QB plays. */
+export const ALL_CALLS: PlayCall[] = [...PLAY_CALLS, ...RUN_CALLS, ...QB_RUN_CALLS, ...DOUBLE_QB_CALLS];
+
+export type PlayKind = 'pass' | 'run' | 'doubleQb';
+
+/** What kind of play a call is (runs are not allowed in a no-run zone). */
+export function playKind(call: PlayCall): PlayKind {
+  if (call.run || call.qbRun) return 'run';
+  if (call.qb2) return 'doubleQb';
+  return 'pass';
+}
+export const isRunCall = (call: PlayCall): boolean => playKind(call) === 'run';
+
+/** Share of the game's own pass calls that are double QB plays. */
+const TRICK_SHARE = 0.12;
 
 /**
  * The game's play call, as an index into ALL_CALLS: a run play with chance `runShare` when a run is
- * legal, otherwise a pass play; a random one of its kind, never `last` again.
+ * legal, otherwise a pass play (now and then a double QB play); a random one of its kind, never `last` again.
  */
 export function pickPlayCall(rng: { int(n: number): number; chance(p: number): boolean }, runAllowed: boolean, runShare: number, last: number): { index: number; run: boolean } {
   const run = runAllowed && rng.chance(runShare);
-  const pool = run ? RUN_CALLS : PLAY_CALLS;
-  const offset = run ? PLAY_CALLS.length : 0;
-  let index = offset + rng.int(pool.length);
-  if (index === last) index = offset + ((index - offset + 1 + rng.int(pool.length - 1)) % pool.length);
-  return { index, run };
+  // Double QB plays include a pitch, so like runs they stay out of no-run zones.
+  const kind: PlayKind = run ? 'run' : runAllowed && rng.chance(TRICK_SHARE) ? 'doubleQb' : 'pass';
+  const pool = ALL_CALLS.map((c, i) => ({ c, i })).filter((x) => playKind(x.c) === kind && x.i !== last);
+  return { index: pool[rng.int(pool.length)].i, run };
+}
+
+/** A player's pre-snap spot for a play: [backward yards from LOS, y]. */
+export function formationSpot(call: PlayCall, role: OffenseRole): [number, number] {
+  return call.formation?.[role] ?? OFFENSE_FORMATION[role];
 }
 
 /** Offensive formation, as [backward yards from LOS, y]. */

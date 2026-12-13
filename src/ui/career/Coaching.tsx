@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { attrValue, findPlayer } from '../../game/career/career';
 import { ATTR_KEYS, ATTR_LABELS } from '../../game/career/config';
 import { playerName, type PlayerPool, type PoolPlayer } from '../../game/career/pool';
-import { coachStars, coachXpToNext, knownCoverages, knownPlays, levelCap, nextPlayUnlock, rolesOf, specialtyLevel, type CoachProgress, type Staff } from '../../game/career/coaching/coach';
+import { coachStars, coachXpToNext, knownCoverages, knownPlays, knownRunPlays, levelCap, nextPlayUnlock, rolesOf, specialtyLevel, type CoachProgress, type Staff } from '../../game/career/coaching/coach';
 import { chemFactor, chemistryLabel, pairChemistry } from '../../game/career/coaching/chemistry';
 import { COACHING_CONFIG, COVERAGE_LABEL } from '../../game/career/coaching/config';
-import { ocReadChance } from '../../game/career/coaching/playcalling';
+import { ocReadChance, recommendPlays } from '../../game/career/coaching/playcalling';
 import {
   COACH_ROLE_NAMES,
   COACH_ROLES,
@@ -274,6 +274,7 @@ export function CoachProfile({ career, lib, id, back }: { career: Career; lib: C
   const stars = coachStars(c, prog);
   const chem = careerChemistry(career, lib);
   const unlock = nextPlayUnlock(c, prog);
+  const pool = careerStore.get().pool;
   const others = COACH_ROLES.filter((r) => staff[r] && staff[r] !== c.id && findCoach(lib, staff[r]));
   return (
     <div className="cr-screen">
@@ -336,6 +337,17 @@ export function CoachProfile({ career, lib, id, back }: { career: Career; lib: C
               <b>OFFENSE</b> {OFFENSE_STYLES[c.offenseStyle].name}: {knownPlays(c, prog).join(', ')}
               {unlock && <span className="dim"> · {unlock.play} at LV {unlock.level}</span>}
             </div>
+            <div className="small">
+              <b>RUNS & DOUBLE QB</b> {knownRunPlays(c, prog).join(', ')}
+            </div>
+            {pool && (
+              <div className="dim small">
+                Fits your lineup:{' '}
+                {recommendPlays({ coach: c, prog }, careerStore.personnel(career, pool))
+                  .map((r) => `${r.play} (${r.why})`)
+                  .join(', ')}
+              </div>
+            )}
             <div className="small">
               <b>DEFENSE</b> {DEFENSE_STYLES[c.defenseStyle].name}: {knownCoverages(c, prog).map((x) => COVERAGE_LABEL[x]).join(', ')}
             </div>

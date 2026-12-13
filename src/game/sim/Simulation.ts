@@ -1,7 +1,7 @@
 import { ATTRIBUTE_EFFECTS, attrFactor, attrValue } from '../config/attributes';
 import type { RulesConfig } from '../config/rules';
 import { TUNING } from '../config/tuning';
-import { runAiCarrier, runAiQb, runEscort, runOffenseInFlight, runRoute } from '../ai/offenseAI';
+import { runAiCarrier, runAiPasser, runAiQb, runEscort, runOffenseInFlight, runQbSupport, runRoute } from '../ai/offenseAI';
 import { runCoverage, runDefenseInFlight, runPursuit } from '../ai/defenseAI';
 import { seek } from '../ai/steering';
 import { planThrow, sampleTrajectory, stepBall } from './ballPhysics';
@@ -9,8 +9,8 @@ import { Field } from './field';
 import { add, approach, approachVec, clamp, clampLen, dist, len, lerp, norm, scale, sub, vec, type Vec2, type Vec3 } from './math';
 import {
   DEFENSE_CALLS,
-  OFFENSE_FORMATION,
   buildRoute,
+  formationSpot,
   insideSignFor,
   otherTeam,
 } from './playbook';
@@ -24,6 +24,7 @@ import type {
   Handoff,
   OffenseRole,
   PlayCall,
+  PassRecord,
   PlayResult,
   PlaySetup,
   Player,
@@ -78,6 +79,16 @@ export class Simulation {
   handoff: Handoff | null = null;
   /** The runner who took a handoff this play (a run play), or null. */
   runnerId: number | null = null;
+  /** The ball carrier who may still pass (the QB in the pocket, or the second QB), or null. */
+  pocketId: number | null = null;
+  /** A forward pass has been thrown this play (only one is allowed). */
+  forwardPassUsed = false;
+  /** The ball has been carried past the line of scrimmage this play. */
+  crossedLos = false;
+  /** Every pass this play, in order: passer, release spot, target and direction. */
+  passes: PassRecord[] = [];
+  /** The last pass the rules blocked, for the on-screen explanation. */
+  illegalPass: { reason: string; time: number } | null = null;
   private regenDelay = 0;
   private dived = new Set<number>();
   private events: SimEvent[] = [];
@@ -151,7 +162,7 @@ export class Simulation {
     };
 
     for (const e of this.rosters.offense ?? HOME_OFFENSE) {
-      const [back, y] = OFFENSE_FORMATION[e.role];
+      const [back, y] = formationSpot(this.setup.playCall, e.role);
       this.players.push(make(off, e, vec(L - d * back, y), this.rng.range(1.5, 3)));
     }
     const call = DEFENSE_CALLS[this.setup.defenseCall];
@@ -239,10 +250,42 @@ export class Simulation {
   eligibleReceivers(): Player[] {
     return this.players.filter((p) => p.team === this.setup.offense && p.role !== 'QB');
   }
-  /** True when the QB still holds the ball before the pass (sack territory). */
-  isQbPhase(): boolean {
+  /** The player who may throw now: the ball carrier while he is in the pocket. */
+  passer(): Player | null {
     const c = this.carrier();
-    return this.ball.state === 'snap' || (!!c && c.role === 'QB' && c.team === this.setup.offense && !this.passThrown);
+    return c && c.id === this.pocketId ? c : null;
+  }
+  /**
+   * Who may pitch the ball with an arrow now: the passer, or a second QB / option QB who
+   * tucked it and is running (still allowed a backward pass, like a real option pitch).
+   */
+  pitcher(): Player | null {
+    const p = this.passer();
+    if (p) return p;
+    const c = this.carrier();
+    if (!c || c.id !== this.runnerId || this.handoff) return null;
+    if (c === this.secondQb() || (c.role === 'QB' && this.setup.playCall.qbRun === 'option')) return c;
+    return null;
+  }
+  /** The second QB of a double QB play, or null. */
+  secondQb(): Player | null {
+    const r = this.setup.playCall.qb2;
+    return r ? this.roleOf(this.setup.offense, r) : null;
+  }
+  /** The pitch man of an option play, or null. */
+  pitchMan(): Player | null {
+    const r = this.setup.playCall.pitch;
+    return r ? this.roleOf(this.setup.offense, r) : null;
+  }
+  /** True when the QB still holds the ball before any pass (sack territory, pass clock). */
+  isQbPhase(): boolean {
+    if (this.ball.state === 'snap') return true;
+    const c = this.passer();
+    return !!c && c.role === 'QB' && c.team === this.setup.offense && !this.passThrown;
+  }
+  /** The snap is on its way or a passer holds the ball in the pocket: routes and coverage go on. */
+  inPocketPhase(): boolean {
+    return this.ball.state === 'snap' || this.passer() !== null;
   }
   /** All players are at their pre-snap alignment. */
   isSet(): boolean {
@@ -254,17 +297,96 @@ export class Simulation {
     return this.ball.state === 'snap' && p.role === 'QB';
   }
   canThrow(): boolean {
-    const qb = this.qb();
-    return !!qb && this.controlledId === qb.id && this.qbMayRelease();
+    const p = this.passer();
+    return !!p && this.controlledId === p.id && this.passerMayRelease();
   }
 
-  /** The QB has the ball behind the line and is not in the middle of a handoff. */
-  private qbMayRelease(): boolean {
-    const qb = this.qb();
-    if (!qb || this.phase !== 'live' || this.passThrown || this.handoff) return false;
-    if (this.ball.state !== 'held' || this.ball.holderId !== qb.id) return false;
-    const d = this.field.dir(qb.team);
-    return this.rules.qbMayCrossLos || (qb.pos.x - this.setup.los) * d < 0;
+  /** A passer has the ball in the pocket, on his feet, and is not in the middle of a handoff. */
+  private passerMayRelease(): boolean {
+    const p = this.passer();
+    return !!p && this.phase === 'live' && !this.handoff && p.diveTimer <= 0;
+  }
+
+  /**
+   * Pass rules, from the passer's spot along the attack direction: a pass that lands level
+   * with him or behind him is backward (always allowed); a forward pass is allowed once a
+   * play, and only from behind the line before the ball has been carried past it.
+   */
+  passLegality(target: Vec2, from: Player | null = this.passer()): { forward: boolean; ok: boolean; reason: string | null } {
+    if (!from) return { forward: false, ok: false, reason: 'Nobody can pass' };
+    const d = this.field.dir(from.team);
+    const forward = (target.x - from.pos.x) * d > 0;
+    if (!forward) return { forward, ok: true, reason: null };
+    if (this.forwardPassUsed) return { forward, ok: false, reason: 'Only one forward pass per play' };
+    if (this.crossedLos || (from.pos.x - this.setup.los) * d >= 0) return { forward, ok: false, reason: 'Forward passes only from behind the line' };
+    return { forward, ok: true, reason: null };
+  }
+
+  /** Teammates the passer can pitch to with an arrow: the second QB or pitch man for the QB, the QB for the second QB. */
+  pitchTargets(): Player[] {
+    const p = this.pitcher();
+    if (!p || this.phase !== 'live' || this.handoff || p.diveTimer > 0) return [];
+    const list = p.role === 'QB' ? [this.secondQb(), this.pitchMan()] : [this.qb()];
+    return list.filter((r): r is Player => !!r && r !== p && r.diveTimer <= 0 && r.stumbleTimer <= 0);
+  }
+
+  /** Where a pitch to a teammate is aimed: where he will be when it arrives (flattened to lateral when nearly level). */
+  pitchPoint(r: Player): Vec2 {
+    const p = this.thrower()!;
+    const from = this.releasePoint();
+    let tgt = { ...r.pos };
+    for (let i = 0; i < 2; i++) tgt = add(r.pos, scale(r.vel, planThrow(from, tgt, this.throwSpeed()).flightTime));
+    const d = this.field.dir(p.team);
+    const ahead = (tgt.x - p.pos.x) * d;
+    if (ahead > 0 && ahead < 1) tgt.x = p.pos.x;
+    return tgt;
+  }
+
+  /** Pitch to an arrow target (the user's passer, or the AI's with `byAi`). Illegal forward pitches are blocked like any pass. */
+  requestPitch(targetId: number, byAi = false): boolean {
+    const p = this.pitcher();
+    const r = this.byId(targetId);
+    if (!p || !r || !this.pitchTargets().includes(r)) return false;
+    if (byAi ? this.controlledId === p.id : this.controlledId !== p.id) return false;
+    return this.tryRelease(this.pitchPoint(r), p);
+  }
+
+  /**
+   * The passer may tuck the ball and run: the second QB, or the QB on a designed QB run
+   * (house rule `designedQbRuns`). Never in a no-run zone.
+   */
+  canTuck(p: Player | null = this.passer()): { ok: boolean; reason: string | null } {
+    if (!p || p.id !== this.pocketId || this.phase !== 'live' || this.handoff || this.ball.holderId !== p.id) return { ok: false, reason: null };
+    const designedQb = p.role === 'QB' && !!this.setup.playCall.qbRun && this.rules.designedQbRuns && !this.passThrown;
+    if (p.role === 'QB' && !designedQb) return { ok: false, reason: null };
+    if (this.inNoRunZone()) return { ok: false, reason: 'No running in a no-run zone' };
+    return { ok: true, reason: null };
+  }
+
+  /** Forward swipe in the pocket: tuck and run. */
+  requestTuck(): boolean {
+    const p = this.passer();
+    if (!p || this.controlledId !== p.id || !this.canTuck(p).ok) return false;
+    this.tuck(p);
+    return true;
+  }
+
+  /** The AI passer tucks and runs. */
+  aiTuck(): boolean {
+    const p = this.passer();
+    if (!p || this.controlledId === p.id || !this.canTuck(p).ok) return false;
+    this.tuck(p);
+    return true;
+  }
+
+  private tuck(p: Player): void {
+    this.pocketId = null;
+    this.runnerId = p.id;
+    this.aimTarget = null;
+    p.lateralTarget = p.pos.y;
+    // Defenders need a moment (awareness) to see he is running.
+    for (const o of this.opponentsOf(p)) o.reactTimer = Math.max(o.reactTimer, attrValue(o.attrs.awareness, E.runRead, 0.25));
+    this.events.push({ type: 'tuck', playerId: p.id });
   }
 
   /** Route lines for the pre-snap play diagram. */
@@ -289,7 +411,15 @@ export class Simulation {
           path.push(vec(clamp(last.x + d * 7, 1, this.field.length - 1), last.y));
         }
         return path;
-      });
+      })
+      .concat(
+        // A designed QB run: the QB's own line upfield.
+        this.setup.playCall.qbRun
+          ? this.players
+              .filter((p) => p.team === off && p.role === 'QB')
+              .map((p) => [p.alignment, vec(clamp(p.alignment.x + d * (this.setup.playCall.qbRun === 'scramble' ? 4 : 8), 1, this.field.length - 1), p.alignment.y)])
+          : [],
+      );
   }
 
   /** The designed ball carrier of a run play, or null on a pass play. */
@@ -306,8 +436,18 @@ export class Simulation {
 
   // ---------------------------------------------------------------- user commands
 
+  /** Changes the play before the snap; players jog to the play's formation. */
   setPlayCall(call: PlayCall): void {
-    if (this.phase === 'presnap') this.setup.playCall = call;
+    if (this.phase !== 'presnap') return;
+    this.setup.playCall = call;
+    const off = this.setup.offense;
+    const d = this.field.dir(off);
+    for (const p of this.players) {
+      if (p.team !== off) continue;
+      const [back, y] = formationSpot(call, p.role as OffenseRole);
+      p.alignment = vec(this.setup.los - d * back, y);
+      p.lateralTarget = y;
+    }
   }
 
   snap(): boolean {
@@ -356,60 +496,97 @@ export class Simulation {
     const p = this.controlled();
     if (!p || !this.isUserControllable(p) || this.handoff) return;
     const W = this.field.width;
-    p.lateralTarget = this.isQbPhase() ? clamp(y, 1, W - 1) : clamp(y, -1.5, W + 1.5);
+    p.lateralTarget = this.inPocketPhase() ? clamp(y, 1, W - 1) : clamp(y, -1.5, W + 1.5);
   }
 
   /** Forward swipe: spin move. */
   requestSpin(): boolean {
     const p = this.controlled();
     if (!p || !this.isUserControllable(p) || this.handoff || p.spinCooldown > 0 || p.spinTimer > 0) return false;
+    this.startSpin(p);
+    const opp = this.nearestOpponent(p);
+    const away = opp ? Math.sign(p.pos.y - opp.pos.y) || 1 : 1;
+    this.setLateralTarget(p.lateralTarget + away * this.t.spin.jinkYards * attrFactor(p.attrs.agility, E.spinJink));
+    return true;
+  }
+
+  /** The AI ball carrier's spin move: the same move, cooldown and flag protection as the user's. */
+  aiSpin(p: Player): boolean {
+    if (p.id === this.controlledId || this.carrier() !== p || this.handoff || p.spinCooldown > 0 || p.spinTimer > 0) return false;
+    this.startSpin(p);
+    return true;
+  }
+
+  private startSpin(p: Player): void {
     p.spinTimer = this.t.spin.duration;
     p.spinCooldown = this.t.spin.cooldown * attrFactor(p.attrs.agility, E.spinCooldown);
     p.action = 'spin';
     p.actionTimer = this.t.spin.duration;
-    const opp = this.nearestOpponent(p);
-    const away = opp ? Math.sign(p.pos.y - opp.pos.y) || 1 : 1;
-    this.setLateralTarget(p.lateralTarget + away * this.t.spin.jinkYards * attrFactor(p.attrs.agility, E.spinJink));
     this.events.push({ type: 'spin', playerId: p.id });
-    return true;
   }
 
   /** Clamps an aim point to the QB's maximum throwing distance. */
+  /** The passer (or a running pitcher), or the QB while the snap is on its way. */
+  private thrower(): Player | null {
+    return this.pitcher() ?? this.qb();
+  }
+
+  /** Clamps an aim point to the passer's maximum throwing distance (his own throw power). */
   clampAim(target: Vec2): Vec2 {
-    const qb = this.qb();
+    const qb = this.thrower();
     if (!qb) return target;
     const off = sub(target, qb.pos);
     return add(qb.pos, clampLen(off, this.t.pass.maxDistance * attrFactor(qb.attrs.throwPower, E.throwDistance)));
   }
 
   releasePoint(): Vec3 {
-    const qb = this.qb()!;
+    const qb = this.thrower()!;
     return { x: qb.pos.x + qb.facing * 0.3, y: qb.pos.y, z: this.t.pass.releaseHeight };
   }
 
   /** Predicted ball path for the aim preview (same physics as the real throw). */
-  previewThrow(target: Vec2): { target: Vec2; points: Vec3[]; spread: number } | null {
+  previewThrow(target: Vec2): { target: Vec2; points: Vec3[]; spread: number; forward: boolean; legal: boolean; reason: string | null } | null {
     if (!this.canThrow()) return null;
     const tgt = this.clampAim(target);
     const from = this.releasePoint();
-    const qb = this.qb()!;
-    return { target: tgt, points: sampleTrajectory(from, planThrow(from, tgt, this.throwSpeed()), 1 / this.t.stepHz, 3), spread: this.throwSpread(qb, dist(qb.pos, tgt)) };
+    const qb = this.passer()!;
+    const leg = this.passLegality(tgt, qb);
+    return {
+      target: tgt,
+      points: sampleTrajectory(from, planThrow(from, tgt, this.throwSpeed()), 1 / this.t.stepHz, 3),
+      spread: this.throwSpread(qb, dist(qb.pos, tgt)),
+      forward: leg.forward,
+      legal: leg.ok,
+      reason: leg.reason,
+    };
   }
 
   throwTo(target: Vec2): boolean {
     if (!this.canThrow()) return false;
-    return this.release(target);
+    return this.tryRelease(target, this.passer()!);
   }
 
-  /** The AI quarterback's throw (offense not controlled by the user). */
+  /** The AI passer's throw (offense not controlled by the user). Same rules as the user's. */
   aiThrowTo(target: Vec2): boolean {
-    const qb = this.qb();
-    if (!qb || this.controlledId === qb.id || !this.qbMayRelease()) return false;
-    return this.release(target);
+    const p = this.passer();
+    if (!p || this.controlledId === p.id || !this.passerMayRelease()) return false;
+    return this.tryRelease(target, p);
   }
 
-  private release(target: Vec2): boolean {
-    const qb = this.qb()!;
+  /** Throws if the rules allow this pass; otherwise blocks it and says why. */
+  private tryRelease(target: Vec2, p: Player): boolean {
+    const tgt = this.clampAim(target);
+    const leg = this.passLegality(tgt, p);
+    if (!leg.ok) {
+      this.illegalPass = { reason: leg.reason!, time: this.time };
+      this.events.push({ type: 'illegalPass', playerId: p.id, reason: leg.reason! });
+      return false;
+    }
+    return this.release(tgt, leg.forward, p);
+  }
+
+  private release(target: Vec2, forward: boolean, qb: Player): boolean {
+    const d = this.field.dir(qb.team);
     let tgt = this.clampAim(target);
     // The ball lands anywhere inside the accuracy circle (uniform over its area).
     const spread = this.throwSpread(qb, dist(qb.pos, tgt));
@@ -418,8 +595,14 @@ export class Simulation {
       const r = spread * Math.sqrt(this.rng.next());
       tgt = this.clampAim({ x: tgt.x + Math.cos(a) * r, y: tgt.y + Math.sin(a) * r });
     }
+    // A backward pass stays backward: a wild one can come out level, never forward.
+    if (!forward && (tgt.x - qb.pos.x) * d > 0) tgt.x = qb.pos.x;
     const from = this.releasePoint();
     const plan = planThrow(from, tgt, this.throwSpeed());
+    this.passes.push({ passerId: qb.id, from: { x: qb.pos.x, y: qb.pos.y }, target: { ...plan.target }, forward });
+    if (forward) this.forwardPassUsed = true;
+    this.pocketId = null;
+    this.runnerId = null;
     const b = this.ball;
     b.state = 'air';
     b.holderId = null;
@@ -436,14 +619,14 @@ export class Simulation {
     qb.action = 'throw';
     qb.actionTimer = 0.3;
     qb.dipping = false;
-    this.decideReactions(plan.target, plan.flightTime);
-    this.events.push({ type: 'throw', target: plan.target, flightTime: plan.flightTime });
+    this.decideReactions(plan.target, plan.flightTime, qb.id);
+    this.events.push({ type: 'throw', target: plan.target, flightTime: plan.flightTime, passerId: qb.id, forward });
     return true;
   }
 
-  /** Ball speed factor from the QB's throw power. */
+  /** Ball speed factor from the passer's throw power. */
   throwSpeed(): number {
-    return attrFactor(this.qb()?.attrs.throwPower, E.throwSpeed);
+    return attrFactor(this.thrower()?.attrs.throwPower, E.throwSpeed);
   }
 
   /**
@@ -474,7 +657,7 @@ export class Simulation {
   handoffAllowed(): boolean {
     const qb = this.qb();
     if (!qb || this.phase !== 'live' || this.passThrown || this.handoff || this.runnerId !== null) return false;
-    if (this.ball.state !== 'held' || this.ball.holderId !== qb.id) return false;
+    if (this.ball.state !== 'held' || this.ball.holderId !== qb.id || this.pocketId !== qb.id) return false;
     return !this.inNoRunZone();
   }
 
@@ -607,6 +790,7 @@ export class Simulation {
     }
     this.ball.holderId = r.id;
     this.runnerId = r.id;
+    this.pocketId = null;
     r.lateralTarget = r.pos.y;
     // Defenders need a moment (awareness) to read the run before they chase.
     for (const o of this.opponentsOf(r)) o.reactTimer = attrValue(o.attrs.awareness, E.runRead, 0.25);
@@ -644,12 +828,12 @@ export class Simulation {
     this.drive(p, seek(p.pos, hold, hs.exchangeRunSpeed, 1), hs.exchangeRunSpeed, dt);
   }
 
-  private decideReactions(target: Vec2, flight: number): void {
+  private decideReactions(target: Vec2, flight: number, throwerId: number): void {
     let best: Player | null = null;
     let bestEta = Infinity;
     for (const p of this.players) {
       if (p.team === this.setup.offense) {
-        if (p.role === 'QB') continue;
+        if (p.id === throwerId) continue;
         const eta = dist(p.pos, target) / p.attrs.speed;
         if (eta < bestEta) {
           bestEta = eta;
@@ -689,6 +873,7 @@ export class Simulation {
     }
     this.updateEnergy(dt);
     this.integrate(dt);
+    this.trackLos();
     this.updateBall(dt);
     if (this.phase === 'live') this.checkFlagPulls();
     if (this.phase === 'live') this.checkBoundaries();
@@ -737,16 +922,29 @@ export class Simulation {
     }
   }
 
+  /** The ball has been carried past the line of scrimmage (no forward pass after that). */
+  private trackLos(): void {
+    const c = this.carrier();
+    if (c && c.team === this.setup.offense && (c.pos.x - this.setup.los) * this.field.dir(c.team) > 0) this.crossedLos = true;
+  }
+
+  /** In the pocket: the passer, or the QB while the snap comes to him (unless he runs from the snap). */
+  private isPocketPlayer(p: Player): boolean {
+    if (this.ball.state === 'snap') return p.role === 'QB' && p.team === this.setup.offense && this.setup.playCall.qbRun !== 'keep';
+    return p.id === this.pocketId && this.ball.holderId === p.id;
+  }
+
   private controlUser(p: Player, dt: number): void {
     const t = this.t;
     const d = this.field.dir(p.team);
-    const qbPre = this.isQbPhase() && p.role === 'QB';
+    const qbPre = this.isPocketPlayer(p);
     p.dipping = this.dipHeld && (p.dipping ? this.energy > 0 : this.energy >= t.dip.minToStart);
 
     // Automatic forward running.
     let fwd = qbPre ? t.player.qbPocketSpeed : p.attrs.speed * t.player.carrierSpeedFactor;
     if (p.action === 'catch') fwd *= t.player.catchSlowdown;
-    if (qbPre && !this.rules.qbMayCrossLos) {
+    // In the pocket nobody walks over the line: the QB never (official rule), the second QB not until he tucks the ball.
+    if (qbPre && (p.role !== 'QB' || !this.rules.qbMayCrossLos)) {
       const maxX = this.setup.los - d * t.player.qbStopBeforeLos;
       fwd *= clamp(((maxX - p.pos.x) * d) / 2.5, 0, 1);
     }
@@ -791,10 +989,16 @@ export class Simulation {
       this.drive(p, vec(), p.attrs.speed, dt);
       return;
     }
-    if (this.isQbPhase()) {
+    if (this.inPocketPhase()) {
       if (p.team === off) {
-        if (p.role === 'QB') runAiQb(this, p, dt);
-        else runRoute(this, p, dt);
+        const passer = this.passer();
+        if (p === passer) {
+          if (p.role === 'QB' && !this.passThrown) runAiQb(this, p, dt);
+          else runAiPasser(this, p, dt);
+        } else if (p.role === 'QB') {
+          if (this.ball.state === 'snap') runAiQb(this, p, dt);
+          else runQbSupport(this, p, dt);
+        } else runRoute(this, p, dt);
       } else runCoverage(this, p, dt);
       return;
     }
@@ -816,9 +1020,11 @@ export class Simulation {
       p.pos.y += p.vel.y * dt;
       p.distRun = (p.distRun ?? 0) + Math.hypot(p.vel.x, p.vel.y) * dt;
     }
-    // The QB cannot run past the line of scrimmage (official rule) and stays in bounds.
-    if (this.isQbPhase() && !this.rules.qbMayCrossLos) {
-      const qb = this.qb()!;
+    // A passer in the pocket cannot run past the line of scrimmage (the QB by the official rule,
+    // the second QB until he tucks the ball) and stays in bounds.
+    const pocket = this.ball.state === 'snap' ? this.qb() : this.passer();
+    if (pocket && (pocket.role !== 'QB' || !this.rules.qbMayCrossLos)) {
+      const qb = pocket;
       const d = this.field.dir(qb.team);
       const maxX = this.setup.los - d * this.t.player.qbStopBeforeLos;
       if ((qb.pos.x - maxX) * d > 0) {
@@ -886,6 +1092,9 @@ export class Simulation {
         if (k >= 1) {
           b.state = 'held';
           b.holderId = q.id;
+          this.pocketId = q.id;
+          // QB RUN: he runs from the snap (designed QB run house rule, never in a no-run zone).
+          if (this.setup.playCall.qbRun === 'keep' && this.canTuck(q).ok) this.tuck(q);
         }
         break;
       }
@@ -1011,6 +1220,12 @@ export class Simulation {
       p.actionTimer = 0.35;
     }
     this.events.push({ type: 'catch', playerId: p.id });
+    // The second QB keeps his passing options while he is behind the line; anyone else runs with it.
+    const d = this.field.dir(p.team);
+    if (p === this.secondQb() && !this.crossedLos && (p.pos.x - this.setup.los) * d < 0) {
+      this.pocketId = p.id;
+      p.dipping = false;
+    }
     if (p.team === USER_TEAM) {
       // Automatic control transfer: the catcher becomes the user's player immediately.
       this.controlledId = p.id;
@@ -1043,6 +1258,12 @@ export class Simulation {
     b.holderId = null;
     b.vel = { x: b.vel.x * 0.25, y: b.vel.y * 0.25, z: 0 };
     this.events.push({ type: 'incomplete', reason });
+    const last = this.passes[this.passes.length - 1];
+    if (last && !last.forward) {
+      // A backward pass on the ground is a fumble: dead where it lands, the offense keeps it.
+      this.endPlay({ kind: 'fumble', team: this.setup.offense, spotX: clamp(b.pos.x, 0, this.field.length), completed: false, intercepted: false, reason: 'Backward pass on the ground' });
+      return;
+    }
     this.endPlay({
       kind: 'incomplete',
       team: this.setup.offense,
@@ -1076,7 +1297,7 @@ export class Simulation {
       if (this.rng.chance(pc)) {
         c.hasFlags = false;
         this.events.push({ type: 'flagPull', defenderId: o.id, carrierId: c.id });
-        const sack = c.role === 'QB' && c.team === this.setup.offense && !this.passThrown;
+        const sack = c.role === 'QB' && c.id === this.pocketId && c.team === this.setup.offense && !this.passThrown;
         this.endPlay({
           kind: sack ? 'sack' : this.intercepted ? 'interception' : 'flag',
           team: c.team,

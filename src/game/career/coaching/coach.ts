@@ -125,6 +125,12 @@ export function knownPlays(c: Coach, prog?: CoachProgress): string[] {
   const unlocked = COACHING_CONFIG.playcalling.unlockLevels.filter((lv) => level >= lv).length;
   return [...core, ...rest.slice(0, unlocked)];
 }
+/** Runs and double QB plays the coach has in his playbook: the first of his style's run book, more with more stars. */
+export function knownRunPlays(c: Coach, prog?: CoachProgress): string[] {
+  const book = COACHING_CONFIG.offenseStyles[c.offenseStyle].runBook;
+  return book.slice(0, COACHING_CONFIG.playcalling.runPlaysBase + coachStars(c, prog));
+}
+
 export function nextPlayUnlock(c: Coach, prog?: CoachProgress): { level: number; play: string } | null {
   const core = COACHING_CONFIG.offenseStyles[c.offenseStyle].core;
   const rest = Object.keys(PLAY_PROFILES).filter((n) => !core.includes(n));

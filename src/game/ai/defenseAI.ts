@@ -28,7 +28,10 @@ export function runCoverage(sim: Simulation, p: Player, dt: number): void {
     p.lagPos = add(p.lagPos, scale({ x: r.pos.x - p.lagPos.x, y: r.pos.y - p.lagPos.y }, k));
     const cushion = lerp(sim.t.ai.manCushionStart, sim.t.ai.manCushionMin, clamp(sim.time / 2.5, 0, 1)) * attrFactor(p.attrs.awareness, ATTRIBUTE_EFFECTS.manCushion);
     const inside = p.lagPos.y < sim.field.width / 2 ? 0.5 : -0.5;
-    let target = vec(p.lagPos.x + dOff * cushion, p.lagPos.y + inside);
+    // A man in the backfield (a second QB, a runner setting up) is not followed over the line:
+    // the cover man waits at linebacker depth, reading him.
+    const minDepth = (r.pos.x - los) * dOff < 0 ? sim.t.ai.backfieldReadDepth : 1;
+    let target = vec(los + dOff * Math.max(minDepth, (p.lagPos.x + dOff * cushion - los) * dOff), p.lagPos.y + inside);
     // Players pass through each other (no collisions), so the cover man keeps about a body's width
     // off his receiver by steering instead of standing on top of him.
     const gap = sim.t.player.separationRadius * 0.9;
@@ -39,7 +42,7 @@ export function runCoverage(sim: Simulation, p: Player, dt: number): void {
     return;
   }
   // Zone coverage.
-  const qb = sim.qb();
+  const qb = sim.passer() ?? sim.qb();
   const back = clamp(sim.time / sim.t.ai.zoneBackpedalTime, 0, 1);
   const anchor = vec(lerp(p.alignment.x, a.anchor.x, back), a.anchor.y);
   const anchorDepth = (a.anchor.x - los) * dOff;
@@ -78,7 +81,8 @@ export function runCoverage(sim: Simulation, p: Player, dt: number): void {
 
 /** The rusher waits for the rush delay at the rush line, then attacks the QB. */
 export function runRusher(sim: Simulation, p: Player, dt: number): void {
-  const qb = sim.qb();
+  // He rushes whoever can pass: the QB, or the second QB once he has it.
+  const qb = sim.passer() ?? sim.qb();
   const speed = p.attrs.speed;
   if (!qb) return;
   const dOff = sim.field.dir(sim.setup.offense);
@@ -88,7 +92,32 @@ export function runRusher(sim: Simulation, p: Player, dt: number): void {
     return;
   }
   const aim = interceptPoint(p.pos, speed, qb.pos, qb.vel, 0.8);
-  sim.drive(p, seek(p.pos, aim, speed, 8), speed, dt);
+  sim.drive(p, ...aroundScreens(sim, p, seek(p.pos, aim, speed, 8), speed), dt);
+}
+
+/**
+ * Screens: an offensive screener standing in a defender's path makes him slow down and
+ * go around (no contact). Returns the adjusted desired velocity and top speed.
+ */
+export function aroundScreens(sim: Simulation, p: Player, desired: { x: number; y: number }, speed: number): [{ x: number; y: number }, number] {
+  const dl = len(desired);
+  if (dl < 1e-3) return [desired, speed];
+  const dir = scale(desired, 1 / dl);
+  for (const o of sim.opponentsOf(p)) {
+    if (o.route?.after !== 'screen' || o.diveTimer > 0) continue;
+    const rel = sub(o.pos, p.pos);
+    const dd = len(rel);
+    const ahead = rel.x * dir.x + rel.y * dir.y;
+    if (dd > 1.4 || ahead < -0.2) continue;
+    // Step around him: sideways away from his side of the path, at reduced speed.
+    const across = rel.x * -dir.y + rel.y * dir.x;
+    const side = across >= 0 ? -1 : 1;
+    const k = 1 - dd / 1.4;
+    const steer = add(scale(dir, 1 - k), scale({ x: -dir.y * side, y: dir.x * side }, k * 1.2));
+    const slow = speed * (1 - 0.45 * k) * Math.min(1, attrFactor(p.attrs.agility, ATTRIBUTE_EFFECTS.turnGrip));
+    return [scale(steer, slow), slow];
+  }
+  return [desired, speed];
 }
 
 /** While the ball is in the air: break on it if reachable, otherwise close on receivers. */
@@ -130,5 +159,5 @@ export function runPursuit(sim: Simulation, p: Player, carrier: Player, dt: numb
   const aim = close ? carrier.pos : lerpVec(carrier.pos, interceptPoint(p.pos, speed, carrier.pos, carrier.vel), lead);
   const pursuers = sim.teammatesOf(p).filter((m) => m !== carrier);
   const desired = add(seek(p.pos, aim, speed, 10), scale(separation(p, pursuers, 1.6), 2));
-  sim.drive(p, desired, speed, dt);
+  sim.drive(p, ...aroundScreens(sim, p, desired, speed), dt);
 }

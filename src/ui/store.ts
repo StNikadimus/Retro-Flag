@@ -17,6 +17,13 @@ export interface UiState {
   ballOnText: string;
   playNames: string[];
   selectedPlay: number;
+  /** Kind of each play (pass, run, doubleQb), and whether it may be called now (no runs in a no-run zone). */
+  playKinds: string[];
+  playAllowed: boolean[];
+  /** The tutorial lesson fixes the play. */
+  playLocked: boolean;
+  /** Why the rules just blocked a pass (or a run), shown for a moment. */
+  passNote: string | null;
   defenseLabel: string;
   isSet: boolean;
   isConversion: boolean;
@@ -31,7 +38,9 @@ export interface UiState {
   paused: boolean;
   mode: GameMode;
   /** Current tutorial lesson while mode is 'tutorial'. */
-  tutorial: { step: number; total: number; title: string; text: string; done: string | null } | null;
+  tutorial: { step: number; total: number; title: string; text: string; done: string | null; steps?: string | null } | null;
+  /** The tutorial replays chosen lessons (from the career hub). */
+  tutorialReplay: boolean;
   /** Career games: what the OC saw when calling the play. */
   coachNote: string | null;
 }
