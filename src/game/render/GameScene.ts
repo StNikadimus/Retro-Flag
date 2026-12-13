@@ -107,6 +107,8 @@ export class GameScene extends Phaser.Scene {
   /** Labels over pass arrows (PASS / NO), the second QB, and the aim preview (BACKWARD, ILLEGAL...). */
   private passLabels: Phaser.GameObjects.Text[] = [];
   private qb2Label!: Phaser.GameObjects.Text;
+  /** Marks a run play's RB from the play call until he has the ball (the QB hands off to him by himself). */
+  private rbLabel!: Phaser.GameObjects.Text;
   private aimLabel!: Phaser.GameObjects.Text;
   private lastSim: Simulation | null = null;
   private lastScreen = '';
@@ -163,6 +165,7 @@ export class GameScene extends Phaser.Scene {
       this.add.text(0, 0, '', { fontFamily: PIXEL_FONT, fontSize: `${size}px`, color, stroke: '#000000', strokeThickness: 5 }).setOrigin(0.5, 1).setDepth(30501).setVisible(false);
     this.passLabels = [label('#ffffff'), label('#ffffff')];
     this.qb2Label = label('#c58bff', 14).setText('2ND QB');
+    this.rbLabel = label('#6fc3ff', 14).setText('RB');
     this.aimLabel = label('#ffffff', 14).setDepth(30002);
     this.controller.pickHandoffTarget = (x, y) => this.pickHandoffTarget(x, y);
 
@@ -227,7 +230,7 @@ export class GameScene extends Phaser.Scene {
     for (const path of sim.routePreview()) {
       const from = (p: Player | null) => !!p && path[0].x === p.alignment.x && path[0].y === p.alignment.y;
       // Blue: who carries the ball on a run (designed runner, the QB on a QB run). Purple: the second QB's drop.
-      const isRunner = from(runner) || (!!sim.setup.playCall.qbRun && from(sim.qb()));
+      const isRunner = from(runner);
       const isQb2 = from(q2);
       const pts = path.map((p) => ({ x: p.x * PX, y: p.y * PY }));
       const end = pts[pts.length - 1];
@@ -466,6 +469,12 @@ export class GameScene extends Phaser.Scene {
       this.qb2Label.setPosition(x, y + 6);
     }
     const designed = sim.designedRunner();
+    const markRb = !!designed && sim.phase !== 'dead' && sim.runnerId !== designed.id && (sim.phase === 'presnap' || sim.autoHandoff === 'pending');
+    this.rbLabel.setVisible(markRb);
+    if (markRb) {
+      const { x, y } = this.arrowAt(designed!);
+      this.rbLabel.setPosition(x, y + 6);
+    }
     const showRun = !chosen && !!designed && targets.includes(designed);
     this.runLabel.setVisible(showRun);
     if (showRun) {

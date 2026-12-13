@@ -83,6 +83,18 @@ export class Simulation {
   pocketId: number | null = null;
   /** A forward pass has been thrown this play (only one is allowed). */
   forwardPassUsed = false;
+  /**
+   * A run play's automatic handoff: 'pending' from the snap until the QB hands the ball to the
+   * play's RB ('done'), or the exchange cannot happen ('failed': the QB may then pass or hand
+   * off by hand, by the normal rules). Null on other plays.
+   */
+  autoHandoff: 'pending' | 'done' | 'failed' | null = null;
+  /**
+   * A double QB play's automatic first pass: 'pending' from the snap until the QB passes back
+   * to the second QB once he has dropped ('done'), or that cannot happen ('failed': the QB
+   * plays on by the normal rules). Null on other plays.
+   */
+  autoPitch: 'pending' | 'done' | 'failed' | null = null;
   /** The ball has been carried past the line of scrimmage this play. */
   crossedLos = false;
   /** Every pass this play, in order: passer, release spot, target and direction. */
@@ -256,25 +268,20 @@ export class Simulation {
     return c && c.id === this.pocketId ? c : null;
   }
   /**
-   * Who may pitch the ball with an arrow now: the passer, or a second QB / option QB who
-   * tucked it and is running (still allowed a backward pass, like a real option pitch).
+   * Who may pitch the ball with an arrow now: the passer, or a second QB who tucked it and
+   * is running (still allowed a backward pass to the QB).
    */
   pitcher(): Player | null {
     const p = this.passer();
     if (p) return p;
     const c = this.carrier();
     if (!c || c.id !== this.runnerId || this.handoff) return null;
-    if (c === this.secondQb() || (c.role === 'QB' && this.setup.playCall.qbRun === 'option')) return c;
+    if (c === this.secondQb()) return c;
     return null;
   }
   /** The second QB of a double QB play, or null. */
   secondQb(): Player | null {
     const r = this.setup.playCall.qb2;
-    return r ? this.roleOf(this.setup.offense, r) : null;
-  }
-  /** The pitch man of an option play, or null. */
-  pitchMan(): Player | null {
-    const r = this.setup.playCall.pitch;
     return r ? this.roleOf(this.setup.offense, r) : null;
   }
   /** True when the QB still holds the ball before any pass (sack territory, pass clock). */
@@ -304,6 +311,8 @@ export class Simulation {
   /** A passer has the ball in the pocket, on his feet, and is not in the middle of a handoff. */
   private passerMayRelease(): boolean {
     const p = this.passer();
+    // On a run play the QB hands off; he does not throw unless the handoff could not happen.
+    if (p && p.role === 'QB' && (this.autoHandoff === 'pending' || this.autoPitch === 'pending')) return false;
     return !!p && this.phase === 'live' && !this.handoff && p.diveTimer <= 0;
   }
 
@@ -322,11 +331,13 @@ export class Simulation {
     return { forward, ok: true, reason: null };
   }
 
-  /** Teammates the passer can pitch to with an arrow: the second QB or pitch man for the QB, the QB for the second QB. */
+  /** Teammates the passer can pitch to with an arrow: the second QB for the QB, the QB for the second QB. */
   pitchTargets(): Player[] {
     const p = this.pitcher();
     if (!p || this.phase !== 'live' || this.handoff || p.diveTimer > 0) return [];
-    const list = p.role === 'QB' ? [this.secondQb(), this.pitchMan()] : [this.qb()];
+    // The QB's pass back to the second QB is automatic on a double QB play.
+    if (p.role === 'QB' && this.autoPitch === 'pending') return [];
+    const list = p.role === 'QB' ? [this.secondQb()] : [this.qb()];
     return list.filter((r): r is Player => !!r && r !== p && r.diveTimer <= 0 && r.stumbleTimer <= 0);
   }
 
@@ -352,13 +363,13 @@ export class Simulation {
   }
 
   /**
-   * The passer may tuck the ball and run: the second QB, or the QB on a designed QB run
-   * (house rule `designedQbRuns`). Never in a no-run zone.
+   * The passer may tuck the ball and run: only the second QB of a double QB play, after he
+   * caught a pass. The starting QB never runs with the ball from the snap (flag rules: runs
+   * are handoffs). Never in a no-run zone.
    */
   canTuck(p: Player | null = this.passer()): { ok: boolean; reason: string | null } {
     if (!p || p.id !== this.pocketId || this.phase !== 'live' || this.handoff || this.ball.holderId !== p.id) return { ok: false, reason: null };
-    const designedQb = p.role === 'QB' && !!this.setup.playCall.qbRun && this.rules.designedQbRuns && !this.passThrown;
-    if (p.role === 'QB' && !designedQb) return { ok: false, reason: null };
+    if (p.role === 'QB' || p !== this.secondQb()) return { ok: false, reason: null };
     if (this.inNoRunZone()) return { ok: false, reason: 'No running in a no-run zone' };
     return { ok: true, reason: null };
   }
@@ -380,6 +391,8 @@ export class Simulation {
   }
 
   private tuck(p: Player): void {
+    // Flag rules: the starting QB never becomes a runner by keeping the ball.
+    if (p.role === 'QB') return;
     this.pocketId = null;
     this.runnerId = p.id;
     this.aimTarget = null;
@@ -412,14 +425,7 @@ export class Simulation {
         }
         return path;
       })
-      .concat(
-        // A designed QB run: the QB's own line upfield.
-        this.setup.playCall.qbRun
-          ? this.players
-              .filter((p) => p.team === off && p.role === 'QB')
-              .map((p) => [p.alignment, vec(clamp(p.alignment.x + d * (this.setup.playCall.qbRun === 'scramble' ? 4 : 8), 1, this.field.length - 1), p.alignment.y)])
-          : [],
-      );
+;
   }
 
   /** The designed ball carrier of a run play, or null on a pass play. */
@@ -452,6 +458,8 @@ export class Simulation {
 
   snap(): boolean {
     if (this.phase !== 'presnap') return false;
+    this.autoHandoff = this.setup.playCall.run ? 'pending' : null;
+    this.autoPitch = this.setup.playCall.qb2 ? 'pending' : null;
     const off = this.setup.offense;
     const d = this.field.dir(off);
     for (const p of this.players) {
@@ -679,9 +687,9 @@ export class Simulation {
     return inField && dist(p.pos, qb.pos) <= h.maxRange && (p.pos.x - this.setup.los) * d <= h.maxPastLos;
   }
 
-  /** Teammates the QB can hand off to now (empty when a handoff is not allowed). */
+  /** Teammates the QB can hand off to by hand now (empty when a handoff is not allowed, or a run play's automatic handoff is on). */
   handoffTargets(): Player[] {
-    if (!this.handoffAllowed()) return [];
+    if (!this.handoffAllowed() || this.autoHandoff === 'pending') return [];
     return this.players.filter((p) => this.canTakeHandoff(p));
   }
 
@@ -692,8 +700,62 @@ export class Simulation {
   requestHandoff(targetId: number, byAi = false): boolean {
     const qb = this.qb();
     const r = this.byId(targetId);
-    if (!qb || !r || !this.handoffAllowed() || !this.canTakeHandoff(r)) return false;
+    if (!qb || !r || !this.handoffAllowed() || !this.canTakeHandoff(r) || this.autoHandoff === 'pending') return false;
     if (byAi ? this.controlledId === qb.id : this.controlledId !== qb.id) return false;
+    this.startHandoff(qb, r, byAi);
+    return true;
+  }
+
+  /**
+   * Run plays: the QB hands off to the play's RB by himself once the RB has come to him
+   * (finished his path to the mesh, or is right beside the QB), for the user's team and the
+   * AI's alike. If the RB goes down or never gets there, the QB keeps the ball and plays on.
+   */
+  private updateAutoHandoff(): void {
+    if (this.autoHandoff !== 'pending' || this.handoff) return;
+    const qb = this.qb();
+    const r = this.designedRunner();
+    if (!qb || !r || this.phase !== 'live') return;
+    if (this.ball.state === 'snap') return;
+    if (!this.handoffAllowed() || r.diveTimer > 0 || r.stumbleTimer > 0 || this.time > this.t.handoff.autoGiveUp) {
+      this.autoHandoff = 'failed';
+      return;
+    }
+    if (!this.canTakeHandoff(r)) return;
+    const route = r.route;
+    const arrived = !route || route.index >= route.waypoints.length || dist(r.pos, qb.pos) < this.t.handoff.autoMeshRange;
+    if (arrived) this.startHandoff(qb, r, true);
+  }
+
+  /**
+   * Double QB plays: the QB passes back to the second QB by himself once the second QB has
+   * finished his drop and is behind him (always a backward pass), for both teams. If the
+   * second QB goes down or never gets there, the QB keeps the ball and plays on.
+   */
+  private updateAutoPitch(): void {
+    if (this.autoPitch !== 'pending' || this.phase !== 'live' || this.ball.state === 'snap') return;
+    const qb = this.qb();
+    const q2 = this.secondQb();
+    if (!qb || !q2 || this.passThrown || this.passer() !== qb) {
+      this.autoPitch = 'failed';
+      return;
+    }
+    if (this.handoff || qb.diveTimer > 0) return;
+    if (q2.diveTimer > 0 || q2.stumbleTimer > 0 || this.time > this.t.handoff.autoGiveUp) {
+      this.autoPitch = 'failed';
+      return;
+    }
+    const r = q2.route;
+    const dropped = !r || r.index >= r.waypoints.length;
+    const behind = (q2.pos.x - qb.pos.x) * this.field.dir(qb.team) < -0.5;
+    if (!dropped || !behind || this.time < this.t.handoff.autoPitchTime) return;
+    const tgt = this.pitchPoint(q2);
+    if (this.passLegality(tgt, qb).forward) return;
+    if (this.tryRelease(tgt, qb)) this.autoPitch = 'done';
+  }
+
+  private startHandoff(qb: Player, r: Player, byAi: boolean): void {
+    const targetId = r.id;
     // He takes it on his side of the QB, unless that would put the exchange out of bounds.
     let side: 1 | -1 = r.pos.y >= qb.pos.y ? 1 : -1;
     const meetY = qb.pos.y + side * this.t.handoff.meetSide;
@@ -709,7 +771,6 @@ export class Simulation {
     qb.dipping = false;
     this.aimTarget = null;
     this.events.push({ type: 'handoffStart', qbId: qb.id, targetId });
-    return true;
   }
 
   /** Calls off a handoff before the exchange starts (the QB keeps the ball). */
@@ -717,6 +778,7 @@ export class Simulation {
     const h = this.handoff;
     if (!h || h.phase !== 'approach') return false;
     this.handoff = null;
+    if (this.autoHandoff === 'pending') this.autoHandoff = 'failed';
     const r = this.byId(h.targetId);
     if (r?.route) {
       // He settles in space instead of running his old route back downfield.
@@ -791,6 +853,7 @@ export class Simulation {
     this.ball.holderId = r.id;
     this.runnerId = r.id;
     this.pocketId = null;
+    if (this.autoHandoff === 'pending') this.autoHandoff = 'done';
     r.lateralTarget = r.pos.y;
     // Defenders need a moment (awareness) to read the run before they chase.
     for (const o of this.opponentsOf(r)) o.reactTimer = attrValue(o.attrs.awareness, E.runRead, 0.25);
@@ -863,6 +926,8 @@ export class Simulation {
     this.time += dt;
     this.updateTimers(dt);
     if (this.ball.state === 'air') this.considerDives();
+    this.updateAutoHandoff();
+    this.updateAutoPitch();
     this.updateHandoff(dt);
     const qbId = this.qb()?.id;
     for (const p of this.players) {
@@ -928,9 +993,9 @@ export class Simulation {
     if (c && c.team === this.setup.offense && (c.pos.x - this.setup.los) * this.field.dir(c.team) > 0) this.crossedLos = true;
   }
 
-  /** In the pocket: the passer, or the QB while the snap comes to him (unless he runs from the snap). */
+  /** In the pocket: the passer, or the QB while the snap comes to him. */
   private isPocketPlayer(p: Player): boolean {
-    if (this.ball.state === 'snap') return p.role === 'QB' && p.team === this.setup.offense && this.setup.playCall.qbRun !== 'keep';
+    if (this.ball.state === 'snap') return p.role === 'QB' && p.team === this.setup.offense;
     return p.id === this.pocketId && this.ball.holderId === p.id;
   }
 
@@ -1093,8 +1158,6 @@ export class Simulation {
           b.state = 'held';
           b.holderId = q.id;
           this.pocketId = q.id;
-          // QB RUN: he runs from the snap (designed QB run house rule, never in a no-run zone).
-          if (this.setup.playCall.qbRun === 'keep' && this.canTuck(q).ok) this.tuck(q);
         }
         break;
       }
@@ -1142,6 +1205,8 @@ export class Simulation {
       const inBounds = p.pos.y >= 0 && p.pos.y <= this.field.width && p.pos.x >= 0 && p.pos.x <= this.field.length;
       if (p.team === this.setup.offense) {
         let pc = c.base * (c.floor + (1 - c.floor) * p.attrs.catching) * prox;
+        const last = this.passes[this.passes.length - 1];
+        if (last && !last.forward) pc = 1 - (1 - pc) * c.pitchDropShare;
         const opp = this.nearestOpponent(p);
         if (opp) {
           const od = dist(opp.pos, p.pos);

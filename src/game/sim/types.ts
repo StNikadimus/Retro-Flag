@@ -179,10 +179,6 @@ export interface PlayCall {
   run?: 'X' | 'Y' | 'Z' | 'C';
   /** Double QB play: the second QB. He drops back, takes a backward pass from the QB and may then pass himself. */
   qb2?: 'X' | 'Y' | 'Z' | 'C';
-  /** Option play: the pitch man who trails the QB for a backward pitch. */
-  pitch?: 'X' | 'Y' | 'Z' | 'C';
-  /** Designed QB run: keep (runs from the snap), scramble (passes or tucks and runs), option (keeps or pitches). */
-  qbRun?: 'keep' | 'scramble' | 'option';
   /** Alignment changes from the base formation, as [backward yards from LOS, y]. */
   formation?: Partial<Record<OffenseRole, [number, number]>>;
 }

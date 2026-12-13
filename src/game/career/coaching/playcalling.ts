@@ -40,8 +40,6 @@ export interface Personnel {
   pulling?: number;
   awareness?: number;
   defSpeed?: number;
-  /** The QB's speed (designed QB runs); missing = 0.4. */
-  qbSpeed?: number;
   /** Best receiver arm, throwing and power (double QB plays); missing = 0.4. */
   qb2Arm?: number;
 }
@@ -121,12 +119,12 @@ export function runSituationFit(prof: RunProfile, ctx: PlayContext): number {
 
 /** How well your players suit a run or double QB play, 0..1. */
 export function runPersonnelFit(prof: RunProfile, p: Personnel): number {
-  if (prof.needs === 'runner') return (p.speed + p.agility) / 2;
-  if (prof.needs === 'qbLegs') return (p.qbSpeed ?? 0.4) * 0.8 + p.agility * 0.2;
+  if (prof.needs === 'speed') return p.speed * 0.75 + p.agility * 0.25;
+  if (prof.needs === 'agility') return p.agility * 0.75 + p.speed * 0.25;
   return (p.qb2Arm ?? 0.4) * 0.7 + p.catching * 0.3;
 }
 
-const NEEDS_TEXT: Record<RunProfile['needs'], string> = { runner: 'fast, agile ball carriers', qbLegs: 'a quick QB', qb2Arm: 'a receiver who can throw' };
+const NEEDS_TEXT: Record<RunProfile['needs'], string> = { speed: 'a fast RB', agility: 'a shifty RB', qb2Arm: 'a receiver who can throw' };
 
 /** The OC's best runs and double QB plays for your lineup, with why. */
 export function recommendPlays(slot: CoachSlot, personnel: Personnel, n = 2): { play: string; why: string }[] {

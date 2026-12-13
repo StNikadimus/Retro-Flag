@@ -224,7 +224,6 @@ class CareerStore {
       pulling: team('flagPulling'),
       awareness: team('awareness'),
       defSpeed: team('speed'),
-      qbSpeed: val('QB', 'speed'),
       qb2Arm: Math.max(...rec.map((r) => (val(r, 'throwing') + val(r, 'throwPower')) / 2)),
     };
   }

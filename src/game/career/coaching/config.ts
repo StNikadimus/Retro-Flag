@@ -17,25 +17,24 @@ export const PLAY_PROFILES: Record<string, { depth: 'short' | 'medium' | 'deep';
 };
 
 /**
- * Runs and double QB plays. vs: fit against each defense; needs: whose ability makes it work
- * (runner: speed and agility of the ball carriers; qbLegs: the QB's speed; qb2Arm: a receiver who
- * can throw); short / long: fit on short and long yardage (tunable estimates).
+ * Runs (all RB handoffs: the QB never runs) and double QB plays. vs: fit against each defense;
+ * needs: whose ability makes it work (speed: a fast RB for the edge; agility: a shifty RB for
+ * the inside reads; qb2Arm: a receiver who can throw); short / long: fit on short and long
+ * yardage (tunable estimates).
  */
 export interface RunProfile {
   kind: 'run' | 'doubleQb';
   vs: Record<DefenseCallName, number>;
-  needs: 'runner' | 'qbLegs' | 'qb2Arm';
+  needs: 'speed' | 'agility' | 'qb2Arm';
   short: number;
   long: number;
 }
 export const RUN_PROFILES: Record<string, RunProfile> = {
-  'INSIDE RUN': { kind: 'run', vs: { man: 0.6, cover2: 0.66 }, needs: 'runner', short: 0.95, long: 0.15 },
-  'RUN SWEEP': { kind: 'run', vs: { man: 0.56, cover2: 0.6 }, needs: 'runner', short: 0.5, long: 0.3 },
-  'RB HANDOFF': { kind: 'run', vs: { man: 0.58, cover2: 0.62 }, needs: 'runner', short: 0.8, long: 0.2 },
-  'OUTSIDE RUN': { kind: 'run', vs: { man: 0.5, cover2: 0.62 }, needs: 'runner', short: 0.45, long: 0.35 },
-  'QB RUN': { kind: 'run', vs: { man: 0.66, cover2: 0.5 }, needs: 'qbLegs', short: 0.85, long: 0.2 },
-  'OPTION RUN': { kind: 'run', vs: { man: 0.62, cover2: 0.58 }, needs: 'qbLegs', short: 0.6, long: 0.3 },
-  'QB SCRAMBLE': { kind: 'run', vs: { man: 0.68, cover2: 0.45 }, needs: 'qbLegs', short: 0.4, long: 0.5 },
+  'INSIDE HANDOFF': { kind: 'run', vs: { man: 0.6, cover2: 0.66 }, needs: 'agility', short: 0.95, long: 0.15 },
+  'OUTSIDE HANDOFF': { kind: 'run', vs: { man: 0.52, cover2: 0.62 }, needs: 'speed', short: 0.5, long: 0.3 },
+  'SWEEP HANDOFF': { kind: 'run', vs: { man: 0.56, cover2: 0.6 }, needs: 'speed', short: 0.4, long: 0.35 },
+  'COUNTER HANDOFF': { kind: 'run', vs: { man: 0.66, cover2: 0.54 }, needs: 'agility', short: 0.6, long: 0.3 },
+  'DELAYED HANDOFF': { kind: 'run', vs: { man: 0.62, cover2: 0.56 }, needs: 'agility', short: 0.45, long: 0.4 },
   'DOUBLE QB': { kind: 'doubleQb', vs: { man: 0.6, cover2: 0.55 }, needs: 'qb2Arm', short: 0.2, long: 0.8 },
   'DOUBLE QB WIDE': { kind: 'doubleQb', vs: { man: 0.55, cover2: 0.6 }, needs: 'qb2Arm', short: 0.2, long: 0.8 },
 };
@@ -179,37 +178,37 @@ export const COACHING_CONFIG = {
       core: ['SLANTS', 'CURL-FLAT', 'SMASH'],
       taste: { short: 0.5, medium: 0.5, deep: 0.5 },
       runTaste: 0.45,
-      runBook: ['INSIDE RUN', 'RUN SWEEP', 'RB HANDOFF', 'QB SCRAMBLE', 'OUTSIDE RUN', 'DOUBLE QB', 'OPTION RUN', 'QB RUN', 'DOUBLE QB WIDE'],
+      runBook: ['INSIDE HANDOFF', 'OUTSIDE HANDOFF', 'SWEEP HANDOFF', 'COUNTER HANDOFF', 'DOUBLE QB', 'DELAYED HANDOFF', 'DOUBLE QB WIDE'],
     },
     deep: {
       core: ['VERTS', 'SMASH', 'SLANTS'],
       taste: { short: 0.2, medium: 0.5, deep: 1 },
       runTaste: 0.2,
-      runBook: ['QB SCRAMBLE', 'DOUBLE QB', 'RUN SWEEP', 'DOUBLE QB WIDE', 'INSIDE RUN', 'OUTSIDE RUN', 'RB HANDOFF', 'OPTION RUN', 'QB RUN'],
+      runBook: ['DOUBLE QB', 'DELAYED HANDOFF', 'SWEEP HANDOFF', 'DOUBLE QB WIDE', 'INSIDE HANDOFF', 'OUTSIDE HANDOFF', 'COUNTER HANDOFF'],
     },
     short: {
       core: ['SLANTS', 'CURL-FLAT', 'MESH'],
       taste: { short: 1, medium: 0.5, deep: 0.1 },
       runTaste: 0.45,
-      runBook: ['INSIDE RUN', 'RB HANDOFF', 'QB RUN', 'RUN SWEEP', 'OPTION RUN', 'OUTSIDE RUN', 'QB SCRAMBLE', 'DOUBLE QB', 'DOUBLE QB WIDE'],
+      runBook: ['INSIDE HANDOFF', 'COUNTER HANDOFF', 'OUTSIDE HANDOFF', 'SWEEP HANDOFF', 'DELAYED HANDOFF', 'DOUBLE QB', 'DOUBLE QB WIDE'],
     },
     pass: {
       core: ['VERTS', 'SMASH', 'MESH'],
       taste: { short: 0.4, medium: 0.8, deep: 0.7 },
       runTaste: 0.2,
-      runBook: ['QB SCRAMBLE', 'DOUBLE QB', 'INSIDE RUN', 'RUN SWEEP', 'DOUBLE QB WIDE', 'RB HANDOFF', 'OUTSIDE RUN', 'OPTION RUN', 'QB RUN'],
+      runBook: ['DELAYED HANDOFF', 'DOUBLE QB', 'INSIDE HANDOFF', 'SWEEP HANDOFF', 'DOUBLE QB WIDE', 'COUNTER HANDOFF', 'OUTSIDE HANDOFF'],
     },
     creative: {
       core: ['MESH', 'SMASH', 'VERTS'],
       taste: { short: 0.5, medium: 0.6, deep: 0.5 },
       runTaste: 0.5,
-      runBook: ['DOUBLE QB', 'OPTION RUN', 'DOUBLE QB WIDE', 'OUTSIDE RUN', 'QB RUN', 'RUN SWEEP', 'QB SCRAMBLE', 'INSIDE RUN', 'RB HANDOFF'],
+      runBook: ['DOUBLE QB', 'COUNTER HANDOFF', 'DOUBLE QB WIDE', 'DELAYED HANDOFF', 'SWEEP HANDOFF', 'OUTSIDE HANDOFF', 'INSIDE HANDOFF'],
     },
     ground: {
       core: ['MESH', 'SLANTS', 'CURL-FLAT'],
       taste: { short: 0.9, medium: 0.5, deep: 0.1 },
       runTaste: 0.85,
-      runBook: ['INSIDE RUN', 'RUN SWEEP', 'RB HANDOFF', 'OPTION RUN', 'OUTSIDE RUN', 'QB RUN', 'QB SCRAMBLE', 'DOUBLE QB', 'DOUBLE QB WIDE'],
+      runBook: ['INSIDE HANDOFF', 'SWEEP HANDOFF', 'OUTSIDE HANDOFF', 'COUNTER HANDOFF', 'DELAYED HANDOFF', 'DOUBLE QB', 'DOUBLE QB WIDE'],
     },
   } as Record<OffenseStyle, { core: string[]; taste: Record<'short' | 'medium' | 'deep', number>; runTaste: number; runBook: string[] }>,
 

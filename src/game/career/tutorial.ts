@@ -25,7 +25,13 @@ export type TutorialSignal =
   /** The second QB's pass back caught by the QB. */
   | 'backToQb1'
   /** The rules blocked a pass (second forward pass, or from past the line). */
-  | 'illegalBlocked';
+  | 'illegalBlocked'
+  /** The user picked a handoff play before the snap and snapped it. */
+  | 'pickRun'
+  /** The user picked a double QB play before the snap and snapped it. */
+  | 'pickDqb'
+  /** The second QB kept the ball and ran. */
+  | 'qb2Run';
 
 export interface Lesson {
   id: string;
@@ -50,16 +56,19 @@ export const LESSONS: Lesson[] = [
   { id: 'yac', title: 'RUN AFTER THE CATCH', text: 'After a catch, steer the receiver and gain 3+ yards.', done: ['yac'] },
   { id: 'flags', title: 'FLAG PULLING', text: 'A play ends when a flag is pulled. Run one more play.', done: ['playEnd'] },
   { id: 'td', title: 'TOUCHDOWN', text: 'Get the ball across the goal line!', done: ['touchdown'], yardsToGoal: 10 },
-  // Running plays.
-  { id: 'run', title: 'RUNNING', text: 'QB RUN: you run from the snap. Swipe to dodge, gain 3+ yards.', done: ['runSteer', 'runGain'], play: 'QB RUN' },
-  { id: 'handoff', title: 'HANDOFF', text: 'Tap the arrow over your running back to hand off.', done: ['handoff'], play: 'RB HANDOFF' },
-  { id: 'lane', title: 'FIND THE LANE', text: 'Hand off, then steer through a gap. Gain 3+ yards.', done: ['handoff', 'runGain'], play: 'INSIDE RUN' },
+  // Running plays: always a handoff to the RB (the QB can't run with the ball). The user picks the
+  // play before the snap; the QB hands off by himself and control goes to the RB.
+  { id: 'run', title: 'RUNNING PLAYS', text: "The QB can't run with the ball. Tap PLAY, pick a HANDOFF, then snap. Watch the RB get it.", done: ['pickRun', 'handoff'] },
+  { id: 'handoff', title: 'RUN WITH THE RB', text: 'Pick a HANDOFF and snap. After the handoff you run the RB: dodge, gain 3+ yards.', done: ['pickRun', 'handoff', 'runSteer', 'runGain'] },
+  { id: 'lane', title: 'RUN TO SCORE', text: 'Pick a HANDOFF and run it into the end zone.', done: ['pickRun', 'handoff', 'touchdown'], yardsToGoal: 12, acrossPlays: false },
   // Double QB.
-  { id: 'dqb', title: 'DOUBLE QB', text: 'Your 2ND QB drops back. Tap his arrow to pass to him.', done: ['toQb2'], play: 'DOUBLE QB' },
-  { id: 'dqbPass', title: '2ND QB THROWS', text: 'Pass to the 2ND QB, then pull back and throw forward.', done: ['toQb2', 'qb2Catch'], play: 'DOUBLE QB' },
-  { id: 'dqbBack', title: 'PASS IT BACK', text: 'Pass to the 2ND QB, then tap your QB\'s arrow. Backward passes are always legal.', done: ['toQb2', 'backToQb1'], play: 'DOUBLE QB' },
-  { id: 'oneForward', title: 'ONE FORWARD PASS', text: 'Throw FORWARD to the 2ND QB as he steps up, then try a second forward pass.', done: ['illegalBlocked'], play: 'DOUBLE QB' },
-  { id: 'challenge', title: 'CHALLENGE', text: 'Score! Hand off once and use the double QB once on the way.', done: ['handoff', 'toQb2', 'touchdown'], acrossPlays: true, yardsToGoal: 14 },
+  // Double QB: picked before the snap; the QB passes back to the 2ND QB by himself, then the user plays him.
+  { id: 'dqb', title: 'DOUBLE QB', text: 'Tap PLAY, pick DOUBLE QB, snap. The QB passes back to the 2ND QB by himself.', done: ['pickDqb', 'toQb2'] },
+  { id: 'dqbRun', title: '2ND QB RUNS', text: 'Once the 2ND QB has it, swipe forward. Unlike the QB, he may run with it.', done: ['toQb2', 'qb2Run'], play: 'DOUBLE QB' },
+  { id: 'dqbPass', title: '2ND QB THROWS', text: 'Once the 2ND QB has it, pull back and throw forward to a receiver.', done: ['toQb2', 'qb2Catch'], play: 'DOUBLE QB' },
+  { id: 'dqbBack', title: 'PASS IT BACK', text: "Once the 2ND QB has it, tap your QB's arrow. Backward passes are always legal.", done: ['toQb2', 'backToQb1'], play: 'DOUBLE QB' },
+  { id: 'oneForward', title: 'PASS RULES', text: 'One forward pass a play, only from behind the line. Run the 2ND QB past it, then try to throw.', done: ['illegalBlocked'], play: 'DOUBLE QB' },
+  { id: 'challenge', title: 'CHALLENGE', text: 'Score! Run one HANDOFF play and one DOUBLE QB play on the way.', done: ['handoff', 'toQb2', 'touchdown'], acrossPlays: true, yardsToGoal: 14 },
 ];
 
 export class Tutorial {

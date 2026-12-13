@@ -330,9 +330,11 @@ describe('OC runs and double QB plays', () => {
       const d = chooseOffensePlay({ coach: c }, ctx, 'man', { man: 1, zone: 1 }, personnel, {}, null, 50, rng, ['VERTS', 'SLANTS']);
       expect(['VERTS', 'SLANTS']).toContain(d.play);
     }
-    const fastQb = recommendPlays({ coach: c }, { ...personnel, qbSpeed: 0.95, qb2Arm: 0.2, speed: 0.3, agility: 0.3 });
-    expect(RUN_PROFILES[fastQb[0].play].needs).toBe('qbLegs');
-    const armedWr = recommendPlays({ coach: c }, { ...personnel, qbSpeed: 0.2, qb2Arm: 0.95, speed: 0.3, agility: 0.3 });
+    const fastRb = recommendPlays({ coach: c }, { ...personnel, qb2Arm: 0.2, speed: 0.95, agility: 0.2 });
+    expect(RUN_PROFILES[fastRb[0].play].needs).toBe('speed');
+    const shiftyRb = recommendPlays({ coach: c }, { ...personnel, qb2Arm: 0.2, speed: 0.2, agility: 0.95 });
+    expect(RUN_PROFILES[shiftyRb[0].play].needs).toBe('agility');
+    const armedWr = recommendPlays({ coach: c }, { ...personnel, qb2Arm: 0.95, speed: 0.3, agility: 0.3 });
     expect(RUN_PROFILES[armedWr[0].play].needs).toBe('qb2Arm');
   });
 });

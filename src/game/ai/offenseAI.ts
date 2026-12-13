@@ -78,24 +78,22 @@ export function runOffenseInFlight(sim: Simulation, p: Player, dt: number): void
 }
 
 /**
- * The second QB and the option pitch man while the QB still has the ball: they keep a spot
- * behind him (so a pitch to them is a backward pass) and to his side. Returns false when
- * this player has no such job right now.
+ * The second QB while the QB still has the ball: he keeps a spot behind him (so a pass to
+ * him is a backward pass) and to his side. Returns false when he has no such job right now.
  */
 function supportPasser(sim: Simulation, p: Player, dt: number): boolean {
   const qb = sim.qb();
   const passer = sim.passer();
   if (!qb || passer !== qb || sim.ball.state !== 'held') return false;
-  const second = p === sim.secondQb();
-  if (!second && p !== sim.pitchMan()) return false;
+  if (p !== sim.secondQb()) return false;
   const r = p.route;
-  // The second QB first runs his drop (his route); the pitch man takes his spot right away.
-  if (second && r && r.index < r.waypoints.length) return false;
+  // The second QB first runs his drop (his route).
+  if (r && r.index < r.waypoints.length) return false;
   const d = sim.field.dir(p.team);
   const side = Math.sign(p.pos.y - qb.pos.y) || (p.pos.y < sim.field.width / 2 ? -1 : 1);
-  const spot = second ? vec(qb.pos.x - d * 3, qb.pos.y + side * 5.5) : vec(qb.pos.x - d * 1.5, qb.pos.y + side * 4.5);
+  const spot = vec(qb.pos.x - d * 3, qb.pos.y + side * 5.5);
   spot.y = clamp(spot.y, 1.5, sim.field.width - 1.5);
-  const speed = second ? p.attrs.speed * 0.6 : p.attrs.speed * 0.85;
+  const speed = p.attrs.speed * 0.6;
   sim.drive(p, seek(p.pos, spot, speed, 2), speed, dt);
   return true;
 }
@@ -355,12 +353,12 @@ export function runAiQb(sim: Simulation, qb: Player, dt: number): void {
   const rush = Math.min(...sim.opponentsOf(qb).map((o) => dist(o.pos, qb.pos)));
   if (sim.time >= mind.nextLook && sim.time < mind.throwAt) {
     mind.nextLook = sim.time + 0.3;
-    if (designedQbDecision(sim, qb, rush)) return;
+    if (designedQbDecision(sim, qb)) return;
     const pick = evaluateHandoff(sim);
     if (pick && pick.score >= HANDOFF_THRESHOLD && sim.requestHandoff(pick.target.id, true)) return;
   }
   if (sim.time < mind.throwAt && rush > 2.5) return;
-  // Double QB play: get it to the second QB if he is there, even late.
+  // Double QB play: get it to the second QB if he is there, even late (after the automatic pass failed).
   const q2 = sim.secondQb();
   if (q2 && sim.pitchTargets().includes(q2) && behind(sim, q2, qb) && sim.requestPitch(q2.id, true)) return;
   // Throw to the most open receiver, leading him.
@@ -399,30 +397,16 @@ function roomAhead(sim: Simulation, p: Player): number {
 }
 
 /**
- * The AI QB's play-specific reads: pitch to the second QB on a double QB play once he
- * has dropped and is open; on an option, keep or pitch off the nearest defender; on a
- * scramble, run when the lane opens. Returns true when he acted.
+ * The AI QB's play-specific read: on a double QB play, pass back to the second QB once he
+ * has dropped and is open. The QB never keeps the ball to run. Returns true when he acted.
  */
-function designedQbDecision(sim: Simulation, qb: Player, rush: number): boolean {
-  const call = sim.setup.playCall;
+function designedQbDecision(sim: Simulation, qb: Player): boolean {
   const aw = qb.attrs.awareness ?? 0.6;
   const misread = jitter(qb.id + sim.setup.seed, Math.floor(sim.time * 3)) * (1 - aw) * 2;
   const q2 = sim.secondQb();
   if (q2) {
     const dropped = !q2.route || q2.route.index >= q2.route.waypoints.length || sim.time > 1.3;
     if (dropped && behind(sim, q2, qb) && space(sim, q2) + misread > 3 && sim.requestPitch(q2.id, true)) return true;
-    return false;
-  }
-  if (call.qbRun === 'option' && sim.time > 0.5) {
-    const pm = sim.pitchMan();
-    // The read: a defender attacking the QB means pitch; otherwise keep if there is room.
-    if (pm && rush + misread < 4.5 && behind(sim, pm, qb) && space(sim, pm) > 3 && sim.requestPitch(pm.id, true)) return true;
-    if (roomAhead(sim, qb) + misread > 4 && sim.aiTuck()) return true;
-    return false;
-  }
-  if (call.qbRun === 'scramble' && sim.time > 1.1) {
-    const open = sim.eligibleReceivers().some((r) => space(sim, r) > 3.5 && (r.pos.x - sim.setup.los) * sim.field.dir(qb.team) > 4);
-    if ((roomAhead(sim, qb) + misread > 6 || (!open && rush < 4)) && sim.aiTuck()) return true;
   }
   return false;
 }

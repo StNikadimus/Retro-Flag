@@ -202,8 +202,17 @@ export class GameController {
   private tutorialRunsLearned(): boolean {
     const l = this.tutorial?.lesson;
     const first = LESSONS.findIndex((x) => x.id === 'run');
-    return !!l && LESSONS.indexOf(l) > first;
+    return !!l && LESSONS.indexOf(l) >= first;
   }
+
+  /** The running lessons are done: the tutorial may call handoff plays by itself (the user picks them in those lessons). */
+  private tutorialRunsCalled(): boolean {
+    const l = this.tutorial?.lesson;
+    return !!l && LESSONS.indexOf(l) > LESSONS.findIndex((x) => x.id === 'lane');
+  }
+
+  /** The kind of play the user picked this play, if any (tutorial: "pick a running / double QB play" steps). */
+  private userPicked: ReturnType<typeof playKind> | null = null;
 
   private tutorialSignal(sig: Parameters<Tutorial['signal']>[0]): void {
     if (this.tutorial?.signal(sig)) this.pushTutorial();
@@ -262,6 +271,7 @@ export class GameController {
     if (this.screen !== 'presnap' || this.sim.phase !== 'presnap' || !this.playAllowed(i) || this.tutorial?.lesson?.play) return false;
     this.selectedPlay = clamp(i, 0, ALL_CALLS.length - 1);
     this.sim.setPlayCall(ALL_CALLS[this.selectedPlay]);
+    this.userPicked = playKind(ALL_CALLS[this.selectedPlay]);
     this.activeCoaching()?.userCalled();
     this.store.set({ selectedPlay: this.selectedPlay, coachNote: null });
     return true;
@@ -273,7 +283,7 @@ export class GameController {
     if (sim.phase !== 'live' || sim.handoff) return false;
     if (sim.ball.state === 'snap') {
       const qb = sim.qb();
-      return !!qb && sim.controlledId === qb.id && sim.setup.playCall.qbRun !== 'keep';
+      return !!qb && sim.controlledId === qb.id;
     }
     return sim.canThrow();
   }
@@ -327,6 +337,9 @@ export class GameController {
   snap(): boolean {
     if (this.screen !== 'presnap') return false;
     this.sim.snap();
+    const kind = playKind(this.sim.setup.playCall);
+    if (this.userPicked === kind && kind === 'run') this.tutorialSignal('pickRun');
+    if (this.userPicked === kind && kind === 'doubleQb') this.tutorialSignal('pickDqb');
     this.acc = 0;
     this.setScreen('live');
     return true;
@@ -389,7 +402,7 @@ export class GameController {
         break;
       }
       case 'spin': {
-        // In the pocket a forward swipe tucks the ball and runs, where the play allows it.
+        // A forward swipe: the second QB tucks the ball and runs (never the starting QB, who spins).
         const tuck = sim.canTuck();
         if (tuck.ok) sim.requestTuck();
         else if (tuck.reason && sim.controlledId === sim.passer()?.id) sim.illegalPass = { reason: tuck.reason, time: sim.time };
@@ -578,10 +591,11 @@ export class GameController {
     const lesson = this.tutorial?.lesson;
     if (lesson?.play) next = Math.max(0, ALL_CALLS.findIndex((p) => p.name === lesson.play));
     else if (this.tutorial) {
-      const pool = [...PLAY_CALLS, ...(runAllowed && this.tutorialRunsLearned() ? RUN_CALLS : [])];
+      const pool = [...PLAY_CALLS, ...(runAllowed && this.tutorialRunsCalled() ? RUN_CALLS : [])];
       next = ALL_CALLS.indexOf(pool[this.rng.int(pool.length)]);
     }
     this.selectedPlay = next;
+    this.userPicked = null;
     this.store?.set({ selectedPlay: next, coachNote, playKinds: ALL_CALLS.map(playKind), playAllowed: ALL_CALLS.map((_, i) => this.playAllowed(i)), playLocked: !!lesson?.play });
     const setup = this.match.setupFor(ALL_CALLS[next], this.rng.int(1e9), defense);
     this.restAtBreaks();
@@ -672,6 +686,7 @@ export class GameController {
     else if (e.type === 'throw') this.tutorialSignal('throw');
     else if (e.type === 'handoff') this.tutorialSignal('handoff');
     else if (e.type === 'illegalPass') this.tutorialSignal('illegalBlocked');
+    else if (e.type === 'tuck' && sim.byId(e.playerId) === sim.secondQb()) this.tutorialSignal('qb2Run');
     else if (e.type === 'catch' && sim.byId(e.playerId)?.team === 'home') {
       const catcher = sim.byId(e.playerId)!;
       const thrower = sim.byId(sim.ball.throwerId);

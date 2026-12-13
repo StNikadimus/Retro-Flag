@@ -27,3 +27,41 @@ describe('tutorial play calls', () => {
     expect(kinds.has('run')).toBe(true);
   });
 });
+
+describe('tutorial: picked plays start by themselves', () => {
+  const play = (only: string[], name: string) => {
+    const c = new GameController(undefined, 7);
+    c.startTutorial(setup(), only);
+    const step = (sec: number, stop = () => false) => {
+      for (let i = 0; i < sec * 60 && !stop(); i++) c.update(1 / 60, i * 16);
+    };
+    step(5, () => c.sim.isSet());
+    const s = c.store.get();
+    expect(s.playLocked).toBe(false);
+    const i = s.playNames.indexOf(name);
+    expect(c.selectPlay(i)).toBe(true);
+    step(5, () => c.sim.isSet());
+    expect(c.snap()).toBe(true);
+    for (const p of c.sim.players) if (p.team === 'home') p.attrs.catching = 1;
+    // No taps, no arrows: just let the play run.
+    step(6, () => (c as unknown as { tutorial: { justDone: string | null } }).tutorial.justDone !== null || c.sim.phase !== 'live');
+    return c;
+  };
+
+  it('RUNNING PLAYS: pick a handoff, snap, the QB hands off and the user controls the RB', () => {
+    for (const name of ['INSIDE HANDOFF', 'OUTSIDE HANDOFF', 'SWEEP HANDOFF', 'COUNTER HANDOFF', 'DELAYED HANDOFF']) {
+      const c = play(['run'], name);
+      const rb = c.sim.designedRunner()!;
+      expect(c.sim.runnerId, name).toBe(rb.id);
+      expect(c.sim.controlledId).toBe(rb.id);
+      expect((c as unknown as { tutorial: { justDone: string | null } }).tutorial.justDone).toBe('RUNNING PLAYS');
+    }
+  });
+
+  it('DOUBLE QB: pick it, snap, the QB passes back to the 2ND QB by himself', () => {
+    const c = play(['dqb'], 'DOUBLE QB');
+    expect(c.sim.carrier()).toBe(c.sim.secondQb());
+    expect(c.sim.controlledId).toBe(c.sim.secondQb()!.id);
+    expect((c as unknown as { tutorial: { justDone: string | null } }).tutorial.justDone).toBe('DOUBLE QB');
+  });
+});

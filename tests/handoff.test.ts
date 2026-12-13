@@ -440,7 +440,7 @@ describe('run plays', () => {
     expect(match.runAllowed()).toBe(true);
   });
 
-  it('every run play sets its designed runner up beside the QB for the handoff', () => {
+  it('every run play brings its RB to the QB, who hands off by himself', () => {
     for (let c = 0; c < RUN_CALLS.length; c++) {
       const sim = new Simulation(DEFAULT_RULES, runSetup(c));
       settle(sim);
@@ -453,19 +453,24 @@ describe('run plays', () => {
       stepFor(sim, 1.0);
       const qb = sim.qb()!;
       expect(Math.hypot(runner.pos.x - qb.pos.x, runner.pos.y - qb.pos.y)).toBeLessThan(6);
-      expect(sim.handoffTargets()).toContain(runner);
-      expect(sim.requestHandoff(runner.id)).toBe(true);
+      // No arrow to tap: the handoff is automatic.
+      expect(sim.handoffTargets()).not.toContain(runner);
       const events = runHandoff(sim);
       expect(types(events)).toContain('handoff');
       expect(sim.ball.holderId).toBe(runner.id);
     }
   });
 
-  it('on a run play the QB can still pass instead', () => {
+  it('on a run play the QB hands off; he passes only when the handoff cannot happen', () => {
     const sim = new Simulation(DEFAULT_RULES, runSetup(0));
     settle(sim);
     sim.snap();
-    stepFor(sim, 1.4);
+    stepFor(sim, 0.5);
+    expect(sim.autoHandoff).toBe('pending');
+    expect(sim.canThrow()).toBe(false);
+    sim.designedRunner()!.stumbleTimer = 1;
+    stepFor(sim, 0.9);
+    expect(sim.autoHandoff).toBe('failed');
     expect(sim.canThrow()).toBe(true);
     const x = sim.players.find((p) => p.team === 'home' && p.role === 'X')!;
     sim.throwTo({ x: x.pos.x + 4, y: x.pos.y });
@@ -473,16 +478,22 @@ describe('run plays', () => {
     expect(sim.handoffAllowed()).toBe(false);
   });
 
-  it('pass plays have no designed runner, and the AI QB favours the designed runner on a run play', () => {
+  it('pass plays have no designed runner and keep the manual handoff; an AI QB hands off to the designed runner on a run play', () => {
     const pass = new Simulation(DEFAULT_RULES, { ...runSetup(0), playCall: PLAY_CALLS[0] });
     expect(pass.designedRunner()).toBeNull();
+    settle(pass);
+    pass.snap();
+    stepFor(pass, 1.2);
+    expect(pass.autoHandoff).toBeNull();
+    expect(pass.handoffTargets().length).toBeGreaterThan(0);
+    expect(evaluateHandoff(pass)).not.toBeNull();
+    expect(HANDOFF_THRESHOLD).toBeGreaterThan(0);
     const sim = new Simulation(DEFAULT_RULES, runSetup(0));
     settle(sim);
+    sim.controlledId = null;
     sim.snap();
-    stepFor(sim, 1.6);
-    const pick = evaluateHandoff(sim);
-    expect(pick?.target).toBe(sim.designedRunner());
-    expect(pick!.score).toBeGreaterThan(HANDOFF_THRESHOLD);
+    stepFor(sim, 3, () => sim.runnerId !== null);
+    expect(sim.runnerId).toBe(sim.designedRunner()!.id);
   });
 });
 

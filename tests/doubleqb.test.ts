@@ -4,7 +4,7 @@ import { DEFAULT_RULES, type RulesConfig } from '../src/game/config/rules';
 import { MatchStatsTracker } from '../src/game/career/stats';
 import { Tutorial, LESSONS } from '../src/game/career/tutorial';
 import { Match } from '../src/game/sim/Match';
-import { ALL_CALLS, DOUBLE_QB_CALLS, QB_RUN_CALLS, RUN_CALLS, pickPlayCall, playKind } from '../src/game/sim/playbook';
+import { ALL_CALLS, DOUBLE_QB_CALLS, RUN_CALLS, pickPlayCall, playKind } from '../src/game/sim/playbook';
 import { Rng } from '../src/game/sim/rng';
 import { Simulation } from '../src/game/sim/Simulation';
 import type { PlayCall, SimEvent, TeamSide } from '../src/game/sim/types';
@@ -52,17 +52,19 @@ function until(sim: Simulation, seconds: number, done: () => boolean): SimEvent[
   return ev;
 }
 
-/** QB pitches to the second QB, who catches it (sure hands, no defense). */
+/** The QB passes back to the second QB by himself (no tap), who catches it (sure hands, no defense). */
 function toSecondQb(seed = 1, name = 'DOUBLE QB'): Simulation {
   const sim = simFor(name, { seed });
   snapped(sim);
   clearDefense(sim);
   const q2 = sim.secondQb()!;
   q2.attrs.catching = 1;
-  stepFor(sim, 1.4);
-  expect(sim.pitchTargets()).toContain(q2);
-  expect(sim.requestPitch(q2.id)).toBe(true);
+  expect(sim.autoPitch).toBe('pending');
+  // No arrow to tap and no throwing for the QB while the automatic pass is coming.
+  expect(sim.pitchTargets()).toEqual([]);
+  expect(sim.canThrow()).toBe(false);
   until(sim, 3, () => sim.carrier() === q2);
+  expect(sim.autoPitch).toBe('done');
   return sim;
 }
 
@@ -81,9 +83,10 @@ describe('double QB', () => {
     expect(q2.pos.x).toBeLessThan(qb.pos.x);
   });
 
-  it('QB passes back to the second QB: he catches it, keeps passing options and the user controls him', () => {
+  it('the QB passes back to the second QB by himself once he has dropped: he catches it, keeps passing options and the user controls him', () => {
     const sim = toSecondQb();
     const q2 = sim.secondQb()!;
+    expect(sim.passes[0].passerId).toBe(sim.qb()!.id);
     expect(sim.carrier()).toBe(q2);
     expect(sim.passes).toHaveLength(1);
     expect(sim.passes[0].forward).toBe(false);
@@ -117,7 +120,8 @@ describe('double QB', () => {
       const sim = toSecondQb(seed);
       const qb = sim.qb()!;
       qb.attrs.catching = 1;
-      stepFor(sim, 0.5);
+      // The QB trails the second QB so the pass back is a backward one.
+      stepFor(sim, 2, () => qb.pos.x < sim.secondQb()!.pos.x - 0.5);
       expect(sim.pitchTargets()).toContain(qb);
       expect(sim.requestPitch(qb.id)).toBe(true);
       expect(sim.passes[1].forward).toBe(false);
@@ -154,6 +158,7 @@ describe('double QB', () => {
     const sim = simFor('DOUBLE QB');
     snapped(sim);
     clearDefense(sim);
+    sim.autoPitch = 'failed'; // the QB plays on by hand (as when the automatic pass cannot happen)
     const q2 = sim.secondQb()!;
     const qb = sim.qb()!;
     q2.attrs.catching = 1;
@@ -197,6 +202,7 @@ describe('double QB', () => {
       const sim = simFor('DOUBLE QB', { seed: 100 + i });
       snapped(sim);
       clearDefense(sim);
+      sim.autoPitch = 'failed';
       const qb = sim.qb()!;
       qb.attrs.throwAccuracy = 0; // a wild arm
       for (const p of sim.players) if (p !== qb) p.attrs.catching = 0.0001;
@@ -258,7 +264,7 @@ describe('double QB', () => {
 });
 
 describe('running plays', () => {
-  const RUNS = [...RUN_CALLS, ...QB_RUN_CALLS];
+  const RUNS = RUN_CALLS;
 
   it('every running play lines up in its own formation and plays out under the AI', () => {
     for (const c of RUNS) {
@@ -282,36 +288,131 @@ describe('running plays', () => {
           if (sim.ball.state === 'held') expect(sim.carrier()).not.toBeNull();
         }
         expect(sim.phase).toBe('dead');
-        if (c.run && sim.result?.kind !== 'incomplete') expect(handed || sim.passThrown).toBe(true);
+        if (sim.autoHandoff === 'done') expect(handed).toBe(true);
+        if (handed) expect(sim.runnerId).toBe(sim.designedRunner()!.id);
       }
     }
   });
 
-  it('QB RUN: the QB runs from the snap past the line (designed QB run), not a sack or an illegal run', () => {
-    const sim = simFor('QB RUN');
+  it('every running play is an automatic handoff to its RB: no tap, no teleport, then the user runs the RB', () => {
+    for (const c of RUN_CALLS) {
+      expect(c.run).toBe('Y');
+      const sim = simFor(c.name, { seed: 2 });
+      snapped(sim);
+      clearDefense(sim);
+      const qb = sim.qb()!;
+      const rb = sim.designedRunner()!;
+      rb.attrs.catching = 1;
+      expect(sim.autoHandoff).toBe('pending');
+      expect(sim.controlledId).toBe(qb.id);
+      // The user has nothing to pick during the play, and the QB can't throw instead.
+      expect(sim.handoffTargets()).toEqual([]);
+      expect(sim.canThrow()).toBe(false);
+      expect(sim.requestHandoff(rb.id)).toBe(false);
+      let started = -1;
+      let last = { ...sim.ball.pos };
+      for (let i = 0; i < 4 / DT && sim.runnerId === null && sim.phase === 'live'; i++) {
+        sim.step(DT);
+        for (const e of sim.drainEvents()) if (e.type === 'handoffStart') {
+          started = sim.time;
+          expect(e.targetId).toBe(rb.id);
+          // Not before the RB came to the QB.
+          const r = rb.route;
+          expect(!r || r.index >= r.waypoints.length || Math.hypot(rb.pos.x - qb.pos.x, rb.pos.y - qb.pos.y) < 2).toBe(true);
+        }
+        expect(Math.hypot(sim.ball.pos.x - last.x, sim.ball.pos.y - last.y)).toBeLessThan(0.5); // the ball moves, never jumps
+        last = { ...sim.ball.pos };
+        // The QB keeps the ball until the exchange: he never becomes a runner.
+        expect(sim.runnerId === qb.id).toBe(false);
+      }
+      expect(started, c.name).toBeGreaterThan(0);
+      expect(sim.runnerId, c.name).toBe(rb.id);
+      expect(sim.autoHandoff).toBe('done');
+      expect(sim.controlledId).toBe(rb.id);
+      // The RB runs normally: past the line, with spin available.
+      until(sim, 5, () => sim.crossedLos);
+      expect(sim.crossedLos, c.name).toBe(true);
+      expect(sim.result?.kind).not.toBe('illegalRun');
+    }
+  });
+
+  it('the run plays differ in the RB path and handoff timing', () => {
+    const times = RUN_CALLS.map((c) => {
+      const sim = simFor(c.name, { seed: 2 });
+      snapped(sim);
+      clearDefense(sim);
+      until(sim, 4, () => sim.handoff !== null);
+      return Math.round(sim.time * 10);
+    });
+    expect(new Set(times).size).toBeGreaterThan(2);
+    const delayed = times[RUN_CALLS.findIndex((c) => c.name === 'DELAYED HANDOFF')];
+    const inside = times[RUN_CALLS.findIndex((c) => c.name === 'INSIDE HANDOFF')];
+    expect(delayed).toBeGreaterThan(inside);
+  });
+
+  it('if the RB goes down before the handoff, the QB keeps the ball and plays on by the normal rules', () => {
+    const sim = simFor('DELAYED HANDOFF', { seed: 2 });
     snapped(sim);
     clearDefense(sim);
-    const qb = sim.qb()!;
-    expect(sim.runnerId).toBe(qb.id);
-    expect(sim.canThrow()).toBe(false);
-    until(sim, 4, () => sim.crossedLos);
-    expect(sim.crossedLos).toBe(true);
-    expect(sim.result?.kind).not.toBe('illegalRun');
-    // Strict official rules: no designed QB runs, he stays in the pocket.
-    const strict = simFor('QB RUN', { rules: { ...DEFAULT_RULES, designedQbRuns: false } });
-    snapped(strict);
-    expect(strict.passer()).toBe(strict.qb());
+    sim.designedRunner()!.stumbleTimer = 1;
+    sim.step(DT);
+    expect(sim.autoHandoff).toBe('failed');
+    expect(sim.passer()).toBe(sim.qb());
+    expect(sim.canThrow()).toBe(true);
+  });
+
+  it('the starting QB can never run with the ball: no tuck, no QB runs, held behind the line', () => {
+    for (const c of ALL_CALLS) {
+      expect('qbRun' in c).toBe(false);
+      const sim = simFor(c.name);
+      snapped(sim);
+      clearDefense(sim);
+      const qb = sim.qb()!;
+      expect(sim.canTuck(qb).ok).toBe(false);
+      expect(sim.requestTuck()).toBe(false);
+      expect(sim.runnerId).toBeNull();
+    }
+    // The user holds forward with the QB on a pass play: he stops before the line.
+    const sim = simFor('VERTS');
+    snapped(sim);
+    clearDefense(sim);
+    for (let i = 0; i < 4 / DT && sim.phase === 'live'; i++) sim.step(DT);
+    expect(sim.crossedLos).toBe(false);
+    expect((sim.qb()!.pos.x - sim.setup.los) * sim.field.dir('home')).toBeLessThan(0);
+  });
+
+  it('AI QBs never keep the ball and run, on any play, for either team', () => {
+    for (const c of ALL_CALLS) {
+      for (const offense of ['home', 'away'] as TeamSide[]) {
+        for (let seed = 1; seed <= 3; seed++) {
+          const sim = simFor(c.name, { seed, offense, los: offense === 'away' ? 35 : 15 });
+          settle(sim);
+          sim.controlledId = null; // everyone on the AI
+          sim.snap();
+          let qbCaught = false;
+          for (let i = 0; i < 14 / DT && sim.phase === 'live'; i++) {
+            sim.step(DT);
+            for (const e of sim.drainEvents()) {
+              if (e.type === 'catch' && e.playerId === sim.qb()!.id) qbCaught = true;
+              if (e.type === 'tuck') expect(sim.byId(e.playerId)!.role).not.toBe('QB');
+            }
+            // The QB carries the ball past the line only after a legal pass to him.
+            if (sim.carrier() === sim.qb() && sim.crossedLos) expect(qbCaught).toBe(true);
+            if (sim.runnerId === sim.qb()!.id) throw new Error(`${c.name}: the QB became a runner`);
+          }
+          expect(sim.result?.kind).not.toBe('illegalRun');
+        }
+      }
+    }
   });
 
   it('screeners stand between defenders and the ball, and defenders have to go around them', () => {
-    const sim = simFor('INSIDE RUN', { seed: 3 });
+    const sim = simFor('INSIDE HANDOFF', { seed: 3 });
     snapped(sim);
     const runner = sim.designedRunner()!;
-    stepFor(sim, 0.8);
-    expect(sim.requestHandoff(runner.id)).toBe(true);
     until(sim, 3, () => sim.carrier() === runner);
     stepFor(sim, 0.6);
-    const screener = sim.roleOf('home', 'Y')!;
+    const screener = sim.roleOf('home', 'C')!;
     expect(screener.route?.after).toBe('screen');
     const near = Math.min(...sim.opponentsOf(screener).map((o) => Math.hypot(o.pos.x - screener.pos.x, o.pos.y - screener.pos.y)));
     expect(near).toBeLessThan(4);
@@ -359,12 +460,12 @@ describe('running plays', () => {
     settle(sim);
     const y = sim.roleOf('home', 'Y')!;
     const before = { ...y.pos };
-    sim.setPlayCall(call('RB HANDOFF'));
+    sim.setPlayCall(call('INSIDE HANDOFF'));
     sim.step(DT);
     expect(Math.hypot(y.pos.x - before.x, y.pos.y - before.y)).toBeLessThan(0.3);
     settle(sim);
     expect(sim.isSet()).toBe(true);
-    expect(y.pos.y).toBeCloseTo(15, 0);
+    expect(y.pos.y).toBeCloseTo(12.6, 0);
   });
 });
 
@@ -383,6 +484,24 @@ describe('tutorial lessons', () => {
     t.nextPlay();
     expect(t.finished).toBe(true);
     expect(t.completed).toEqual(['dqbPass']);
+  });
+
+  it('running lessons teach the picked, automatic handoff: picking a run and the handoff are both needed', () => {
+    const t = new Tutorial(['run', 'handoff']);
+    expect(t.lesson?.play).toBeUndefined(); // the user picks the play
+    expect(t.lesson?.text).toMatch(/QB can't run/);
+    expect(t.signal('handoff')).toBe(true);
+    expect(t.justDone).toBeNull();
+    t.nextPlay();
+    t.signal('pickRun');
+    t.signal('handoff');
+    expect(t.justDone).toBe('RUNNING PLAYS');
+    t.nextPlay();
+    for (const s of ['pickRun', 'handoff', 'runSteer'] as const) t.signal(s);
+    expect(t.justDone).toBeNull();
+    t.signal('runGain');
+    expect(t.justDone).toBe('RUN WITH THE RB');
+    for (const l of LESSONS) expect(l.text).not.toMatch(/arrow over your (RB|running back)/i);
   });
 
   it('the challenge counts steps across plays; every new lesson names a real play', () => {

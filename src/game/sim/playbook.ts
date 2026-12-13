@@ -24,19 +24,19 @@ export const ROUTES: Record<string, RouteDef> = {
   corner: { label: 'Corner', points: [[8, 0], [20, -9]], after: 'continue' },
   flat: { label: 'Flat', points: [[1, 0], [3, -9]], after: 'continue' },
   drag: { label: 'Drag', points: [[2, 0], [4, 18]], after: 'continue' },
-  // Run plays: the designed runner steps back beside the QB and waits for the handoff.
-  sweepSet: { label: 'Sweep set', points: [[-3.3, 3]], after: 'sit' },
-  diveSet: { label: 'Dive set', points: [[-3, 2.2]], after: 'sit' },
-  jetSet: { label: 'Jet set', points: [[-3.5, 9]], after: 'sit' },
-  rbSet: { label: 'Back set', points: [[0.6, 0]], after: 'sit' },
+  // Handoff runs: the RB lines up near the QB and comes to him for the ball (the QB never runs it).
+  // Each path is a different timing and angle for the exchange; the runner reads the lane after it.
+  meshInside: { label: 'Inside mesh', points: [[1.4, 2.2]], after: 'sit' },
+  meshOutside: { label: 'Outside mesh', points: [[1.2, 1.5], [1.6, 4]], after: 'sit' },
+  meshSweep: { label: 'Sweep mesh', points: [[0.2, 2], [0.6, 7]], after: 'sit' },
+  meshCounter: { label: 'Counter mesh', points: [[0.4, -1.6], [1.4, 2.6]], after: 'sit' },
+  meshDelay: { label: 'Delayed mesh', points: [[-1.2, 0.3], [-1.2, 0.6], [1.6, 2.4]], after: 'sit' },
   // Screens (legal in flag: no contact): step up, then stand between a defender and the ball.
   screen: { label: 'Screen', points: [[1.5, 0]], after: 'screen' },
   screenOut: { label: 'Screen out', points: [[2, -2]], after: 'screen' },
   screenIn: { label: 'Screen in', points: [[2, 3]], after: 'screen' },
   // Double QB: the second QB drops back behind the QB (so the first pass goes backward).
   qb2Drop: { label: 'QB2 drop', points: [[0.8, 0.5], [-7, 3]], after: 'sit' },
-  // Option: the pitch man trails the QB, outside and a step behind.
-  pitchSet: { label: 'Pitch', points: [[-1, -1.5]], after: 'sit' },
 };
 
 export const PLAY_CALLS: PlayCall[] = [
@@ -48,24 +48,16 @@ export const PLAY_CALLS: PlayCall[] = [
 ];
 
 /**
- * Handoff run plays: one designed runner sets up for the handoff, screeners get in the
- * defenders' way and the receivers clear out coverage (passing stays possible).
+ * Run plays. The starting QB never runs with the ball: every run is a handoff to the RB (Y),
+ * who lines up in the backfield near the QB and comes to him for the ball. The plays differ in
+ * the RB's path and timing; screeners get in the defenders' way, receivers clear out coverage.
  */
 export const RUN_CALLS: PlayCall[] = [
-  { name: 'RUN SWEEP', routes: { X: 'screenIn', Y: 'sweepSet', Z: 'go', C: 'screen' }, centerBreak: 1, run: 'Y' },
-  { name: 'INSIDE RUN', routes: { X: 'go', Y: 'screenIn', Z: 'go', C: 'diveSet' }, centerBreak: 1, run: 'C' },
-  { name: 'OUTSIDE RUN', routes: { X: 'go', Y: 'screen', Z: 'jetSet', C: 'screenOut' }, centerBreak: -1, run: 'Z' },
-  { name: 'RB HANDOFF', routes: { X: 'go', Y: 'rbSet', Z: 'slant', C: 'screen' }, centerBreak: 1, run: 'Y', formation: { Y: [7.5, 15] } },
-];
-
-/**
- * Designed QB runs. Official flag rules keep the QB behind the line; these plays are the
- * house-rule exception (rules.designedQbRuns), and like every run they are not allowed in a no-run zone.
- */
-export const QB_RUN_CALLS: PlayCall[] = [
-  { name: 'QB RUN', routes: { X: 'go', Y: 'screen', Z: 'go', C: 'screen' }, centerBreak: 1, qbRun: 'keep' },
-  { name: 'OPTION RUN', routes: { X: 'go', Y: 'pitchSet', Z: 'go', C: 'screenIn' }, centerBreak: 1, qbRun: 'option', pitch: 'Y', formation: { Y: [5.5, 20.5] } },
-  { name: 'QB SCRAMBLE', routes: { X: 'go', Y: 'go', Z: 'go', C: 'curl' }, centerBreak: 1, qbRun: 'scramble' },
+  { name: 'INSIDE HANDOFF', routes: { X: 'go', Y: 'meshInside', Z: 'go', C: 'screen' }, centerBreak: 1, run: 'Y', formation: { Y: [6.8, 12.6] } },
+  { name: 'OUTSIDE HANDOFF', routes: { X: 'screenIn', Y: 'meshOutside', Z: 'go', C: 'screenOut' }, centerBreak: 1, run: 'Y', formation: { Y: [6.4, 17.6] } },
+  { name: 'SWEEP HANDOFF', routes: { X: 'screenIn', Y: 'meshSweep', Z: 'go', C: 'screen' }, centerBreak: 1, run: 'Y', formation: { Y: [6, 19.5] } },
+  { name: 'COUNTER HANDOFF', routes: { X: 'go', Y: 'meshCounter', Z: 'screenIn', C: 'screenOut' }, centerBreak: 1, run: 'Y', formation: { Y: [6.6, 12.8] } },
+  { name: 'DELAYED HANDOFF', routes: { X: 'go', Y: 'meshDelay', Z: 'slant', C: 'curl' }, centerBreak: 1, run: 'Y', formation: { Y: [6.4, 12.9] } },
 ];
 
 /** Double QB plays (passes): the QB throws backward to the second QB, who can pass forward, pass back or run. */
@@ -74,14 +66,14 @@ export const DOUBLE_QB_CALLS: PlayCall[] = [
   { name: 'DOUBLE QB WIDE', routes: { X: 'go', Y: 'post', Z: 'qb2Drop', C: 'curl' }, centerBreak: -1, qb2: 'Z' },
 ];
 
-/** Every play the game can call: pass plays, handoff runs, QB runs, then double QB plays. */
-export const ALL_CALLS: PlayCall[] = [...PLAY_CALLS, ...RUN_CALLS, ...QB_RUN_CALLS, ...DOUBLE_QB_CALLS];
+/** Every play the game can call: pass plays, handoff runs, then double QB plays. */
+export const ALL_CALLS: PlayCall[] = [...PLAY_CALLS, ...RUN_CALLS, ...DOUBLE_QB_CALLS];
 
 export type PlayKind = 'pass' | 'run' | 'doubleQb';
 
 /** What kind of play a call is (runs are not allowed in a no-run zone). */
 export function playKind(call: PlayCall): PlayKind {
-  if (call.run || call.qbRun) return 'run';
+  if (call.run) return 'run';
   if (call.qb2) return 'doubleQb';
   return 'pass';
 }

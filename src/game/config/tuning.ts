@@ -77,6 +77,12 @@ export const TUNING = {
     qbStepSpeed: 2.4,
     /** The runner's speed while taking the ball: he takes it on the move, but stays beside the QB. */
     exchangeRunSpeed: 5,
+    /** Run plays: the QB hands off by himself once the RB is this close (or has finished his path). */
+    autoMeshRange: 1.8,
+    /** Run plays: no handoff by this many seconds after the snap means it failed (the QB plays on). */
+    autoGiveUp: 3.2,
+    /** Double QB plays: the QB passes back to the second QB no sooner than this after the snap (he has settled from his drop). */
+    autoPitchTime: 1.4,
     /** Gives up if the runner has not reached the QB after this long. */
     approachTimeout: 2.6,
     /** Fumbled exchange: base chance, plus up to this much with a defender on the QB. */
@@ -102,6 +108,8 @@ export const TUNING = {
   },
   catching: {
     base: 0.98,
+    /** A short backward pass (double QB pitch) is an easy toss: this share of the usual drop chance remains. */
+    pitchDropShare: 0.35,
     /**
      * Catch chance scales from `floor` (a 0-rated catcher) to 1 (a 100-rated
      * catcher): weaker hands still catch most open balls, just fewer of them.
