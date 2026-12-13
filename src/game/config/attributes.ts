@@ -10,8 +10,8 @@ import type { Attributes } from '../sim/types';
  * built-in exhibition teams) give factor 1, so exhibition play is unchanged.
  */
 export const ATTRIBUTE_EFFECTS = {
-  /** Top running speed, yards/s, for rating 0..100. 30 ≈ 5.8, 50 ≈ 6.5, 70 ≈ 7.2, 90 ≈ 7.9. */
-  speed: [4.75, 8.25] as const,
+  /** Top running speed, yards/s, for rating 0..100. 30 ≈ 5.5, 50 ≈ 6.5, 70 ≈ 7.5, 90 ≈ 8.5. */
+  speed: [4.0, 9.0] as const,
   /** Acceleration, yards/s². 30 ≈ 14 (≈0.5 s to top speed), 90 ≈ 22 (≈0.35 s). */
   acceleration: [10, 24] as const,
 
