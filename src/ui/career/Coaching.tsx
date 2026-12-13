@@ -447,12 +447,12 @@ export function CoachingReport({ m, lib, pool }: { m: MatchRecord; lib: CoachLib
         if (!c) return null;
         return (
           <button key={id} className="crep-row" onClick={() => careerStore.go({ kind: 'coach', id })}>
-            <CoachBust coach={c} size={28} base={BASE} />
+            <CoachBust coach={c} size={40} base={BASE} />
             <span className="crep-name">
               {coachName(c)} <span className="dim">{r.roles.join('+')}</span>
             </span>
             <span className="gold">+{r.xp}</span>
-            <span>{r.levelAfter > r.levelBefore ? `LV ${r.levelBefore}→${r.levelAfter}` : `LV ${r.levelAfter}`}</span>
+            <span>{r.levelAfter > r.levelBefore ? `LV ${r.levelBefore}>${r.levelAfter}` : `LV ${r.levelAfter}`}</span>
             <span>{r.starsAfter > r.starsBefore ? <em className="lvl-up">{r.starsAfter}★ PROMOTED!</em> : <CoachStars n={r.starsAfter} />}</span>
             <span className="dim small">{r.notes.slice(0, 3).join(' · ')}</span>
           </button>

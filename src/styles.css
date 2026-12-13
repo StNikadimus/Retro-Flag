@@ -1364,15 +1364,20 @@ body,
 .res-bad { color: #ff8da1; border-color: var(--bad) !important; }
 
 /* post-match report */
-.rep { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-top: 1.2em; touch-action: pan-y; }
-.rep-row { grid-template-columns: 2.2em minmax(0, 1.1fr) minmax(0, 1.8fr) 3em 5em minmax(0, 1.6fr) 2.4em; }
+.rep { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 1.2em; }
+.rep-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; touch-action: pan-y; }
+.rep-row { grid-template-columns: 2.2em minmax(0, 1fr) minmax(0, 1.9fr) auto auto minmax(4em, 1.1fr) 2em; }
+.rep-row:not(.head) { font-size: 1em; }
+.rep-row > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rep-row .rep-lv { display: flex; flex-direction: column; gap: 0.2em; overflow: visible; }
+.rep-row .rep-lv .lvl-up { position: static; order: -1; text-align: right; }
 .rep-xp { font-size: 0.85em; opacity: 0.8; white-space: nowrap; }
 .rep-row:not(.head) { animation: mm-in 0.4s ease-out both; }
 .rep-line { font-size: 0.85em; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rep-lv { position: relative; }
 .lvl-up { position: absolute; right: 0; top: -1.1em; font-style: normal; font-size: 0.82em; color: var(--good); animation: tut-pop2 0.6s ease-out both; }
 @keyframes tut-pop2 { from { transform: scale(1.6); opacity: 0; } }
-.rep-foot { display: flex; justify-content: space-between; align-items: center; gap: 1em; font-size: 0.82em; }
+.rep-foot { display: flex; justify-content: space-between; align-items: center; gap: 1em; font-size: 0.9em; line-height: 1.5; }
 .rep-foot .mm-btn { width: 22%; font-size: 1.6em; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1449,7 +1454,7 @@ body,
 .coach-book { margin-top: 1em; display: flex; flex-direction: column; gap: 0.4em; padding-top: 1.2em; }
 
 .rep-tabs { display: flex; gap: 0.6em; margin-bottom: 1.1em; flex: none; }
-.rep-tabs button { flex: 1; padding: 0.5em; font-size: 0.82em; background: none; border: 2px solid var(--mm-line); border-radius: 4px; opacity: 0.6; }
+.rep-tabs button { flex: 1; padding: 0.5em; font-size: 1em; background: none; border: 2px solid var(--mm-line); border-radius: 4px; opacity: 0.6; }
 .rep-tabs button.on { opacity: 1; background: var(--mm-line); color: var(--ink); }
 
 .dev { display: flex; flex-direction: column; gap: 0.25em; }
@@ -1461,7 +1466,7 @@ body,
 .dev-why, .dev-last { margin-top: 0.6em; }
 
 .crep { display: flex; flex-direction: column; gap: 0.6em; }
-.crep-row { display: grid; grid-template-columns: auto minmax(0, 1.4fr) 3em 5em 6em minmax(0, 2fr); gap: 0.6em; align-items: center; font-size: 0.82em; text-align: left; background: none; border: 0; padding: 0.2em 0; position: relative; }
+.crep-row { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 0.3em 0.8em; align-items: center; font-size: 1em; text-align: left; background: none; border: 0; padding: 0.2em 0; position: relative; }
 .crep-row .lvl-up { position: static; }
 .crep-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -1513,7 +1518,7 @@ body,
 .upg-title { display: flex; align-items: baseline; justify-content: center; gap: 0.6em; font-size: 1.6em; text-shadow: 0 3px 0 #000; letter-spacing: 0.04em; position: relative; text-transform: uppercase; }
 .upg-pos { color: var(--gold); }
 .upg-dash { opacity: 0.7; }
-.upg-count { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 0.6em; opacity: 0.75; letter-spacing: 0.1em; }
+.upg-count { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 0.55em; opacity: 0.8; letter-spacing: 0.1em; text-shadow: none; }
 .upg-body { display: grid; grid-template-columns: 1fr 1.15fr; gap: 1.2em; align-items: stretch; }
 .upg-info, .upg-attrs { display: flex; flex-direction: column; gap: 0.7em; }
 .upg-who { display: flex; gap: 0.9em; align-items: center; }
@@ -1536,14 +1541,14 @@ body,
 .upg-all { align-self: flex-end; margin-top: auto; background: none; border: 0; color: inherit; font: inherit; font-size: 0.82em; opacity: 0.75; text-decoration: underline; cursor: pointer; padding: 0.2em; }
 .upg-buttons { display: flex; justify-content: center; gap: 0.8em; flex-wrap: wrap; }
 .upg-btn { min-width: 9.5em; padding: 0.7em 0.6em; display: flex; flex-direction: column; align-items: center; gap: 0.35em; font: inherit; color: inherit; background: none; border: 3px solid var(--mm-line); border-radius: 4px; box-shadow: 0 4px 0 #000; cursor: pointer; }
-.upg-btn small { font-size: 0.8em; opacity: 0.8; }
+.upg-btn small { font-size: 0.85em; opacity: 0.85; }
 .upg-btn:not(.off):hover { background: rgba(255, 255, 255, 0.1); }
 .upg-btn:not(.off):active { transform: translateY(3px); box-shadow: 0 1px 0 #000; }
 .upg-btn.off { background: rgba(0, 0, 0, 0.45); border-color: #222; color: rgba(255, 255, 255, 0.3); cursor: default; }
-.upg-foot { display: flex; align-items: center; justify-content: space-between; gap: 1em; font-size: 0.8em; }
+.upg-foot { display: flex; align-items: center; justify-content: space-between; gap: 1em; font-size: 0.95em; }
 .upg-foot .mm-btn.primary { width: auto; padding: 0.4em 1.4em; }
 @media (max-width: 760px), (max-height: 420px) {
-  .upg { font-size: 0.8em; gap: 0.45em; }
+  .upg { gap: 0.45em; }
   .upg-title { font-size: 1.3em; }
   .upg-body { gap: 0.7em; }
   .upg-info, .upg-attrs { gap: 0.4em; }
@@ -1573,3 +1578,17 @@ body,
   .hub-side { flex: none; flex-direction: row; align-items: stretch; }
   .hub-side > *, .hub-side .draft-cap { flex: 1; }
 }
+.crep-row > :last-child { grid-column: 2 / -1; font-size: 0.85em; line-height: 1.5; white-space: normal; }
+.crep { display: flex; flex-direction: column; gap: 0.6em; }
+.crep .small { font-size: 0.95em; line-height: 1.6; }
+.upg-xp .xp { font-size: 1em; }
+.rep-row .rep-line { white-space: normal; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.rep-row.head > span { overflow: visible; }
+.upg-body { margin-top: 0.6em; }
+.upg-stars .stars { font-size: 1.4em; }
+/* All ten attributes: two columns with slimmer bars, and the screen scrolls if it still does not fit. */
+.upg-attrs.all { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35em 0.9em; align-content: start; }
+.upg-attrs.all .upg-attr-head { font-size: 0.75em; }
+.upg-attrs.all .upg-bar { height: 0.8em; }
+.upg-attrs.all .upg-all { grid-column: 1 / -1; }
+.cr-screen.upg { overflow-y: auto; overflow-x: hidden; touch-action: pan-y; }

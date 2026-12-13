@@ -104,7 +104,7 @@ export function UpgradeScreen({ career, pool }: { career: Career; pool: PlayerPo
             <XpBar prog={prog} />
           </div>
         </Box>
-        <Box label="ATTRIBUTES" className="upg-attrs">
+        <Box label="ATTRIBUTES" className={`upg-attrs ${all ? 'all' : ''}`}>
           {keys.map((k) => {
             const v = attrValue(p, prog, k);
             const max = p.attrs[k].max;

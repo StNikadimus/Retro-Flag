@@ -532,10 +532,13 @@ function MatchReport({ career, pool }: { career: Career; pool: PlayerPool }) {
       )}
       {tab === 'coaches' && m.coaching ? (
         <Box label="COACHING" className="rep">
-          <CoachingReport m={m} lib={lib} pool={pool} />
+          <div className="rep-scroll">
+            <CoachingReport m={m} lib={lib} pool={pool} />
+          </div>
         </Box>
       ) : (
       <Box label="PLAYER DEVELOPMENT" className="rep">
+        <div className="rep-scroll">
         <div className="rep-row head">
           <span />
           <span>PLAYER</span>
@@ -561,7 +564,7 @@ function MatchReport({ career, pool }: { career: Career; pool: PlayerPool }) {
                 {m.lines[id]}
               </span>
               <span className="gold">+{m.xp[id]}</span>
-              <span className="rep-xp">{lv ? (lv.after > lv.before ? `LV ${lv.before}→${lv.after}` : `${lv.xpBefore}→${lv.xpAfter}`) : ''}</span>
+              <span className="rep-xp">{lv ? (lv.after > lv.before ? `LV ${lv.before}>${lv.after}` : `${lv.xpBefore}>${lv.xpAfter}`) : ''}</span>
               <span className="rep-lv">
                 <XpBar prog={prog} />
                 {up && <em className="lvl-up">LEVEL UP!</em>}
@@ -571,6 +574,7 @@ function MatchReport({ career, pool }: { career: Career; pool: PlayerPool }) {
           );
         })}
         {ids.length === 0 && <div className="dim">No player stats were recorded.</div>}
+        </div>
       </Box>
       )}
       <div className="rep-foot">
