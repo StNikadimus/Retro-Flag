@@ -225,7 +225,7 @@ function LineupEditor({ career, pool }: { career: Career; pool: PlayerPool }) {
               {!career.lineup[r] && <option value="">Empty</option>}
               {owned.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.positions.join('/')} {playerName(p)} ({careerOverall(p, career.progress[p.id])}){roleFitIndex(p, r) < 0 ? ' *' : ''}
+                  {playerName(p)} {careerOverall(p, career.progress[p.id])}{roleFitIndex(p, r) < 0 ? '*' : ''} · {p.positions.join('/')}
                 </option>
               ))}
             </select>
@@ -239,13 +239,14 @@ function LineupEditor({ career, pool }: { career: Career; pool: PlayerPool }) {
 function Starters({ career, pool }: { career: Career; pool: PlayerPool }) {
   const players = career.starters.map((id) => findPlayer(pool, id)).filter((p) => !!p);
   const ok = lineupFilled(career, pool);
+  const used = career.roster.reduce((t, id) => t + (career.progress[id]?.salary ?? 0), 0);
   return (
     <div className="cr-screen">
       <Title left={<BackToMenu />} right={<StaffChip />}>
         YOUR FIRST {players.length}
       </Title>
       <div className="stage-blurb">
-        Welcome to {career.teamName}! These players sign for free. Their salaries still count against your {money(career.salaryCap)} cap.
+        Welcome to {career.teamName}! These players sign for free. Their salaries still count against your cap: {money(used)} of {money(career.salaryCap)} used, {money(career.salaryCap - used)} left.
       </div>
       <div className="starter-row">
         {players.map((p, i) => (
@@ -262,9 +263,6 @@ function Starters({ career, pool }: { career: Career; pool: PlayerPool }) {
       <div className="starter-bottom">
         <Box label="LINEUP" className="lineup-box">
           <LineupEditor career={career} pool={pool} />
-        </Box>
-        <Box className="draft-cap">
-          <CapBar career={career} />
         </Box>
         <button className="mm-btn primary" disabled={!ok} onClick={() => careerStore.startTutorial()}>
           TRAINING ▶
@@ -369,6 +367,7 @@ function DraftSummary({ career, pool }: { career: Career; pool: PlayerPool }) {
       <Title right={<span className="mm-chip">{career.teamAbbr}</span>}>DRAFT RESULTS</Title>
       <div className="sum">
         <Box label={`YOUR PICKS (${mine.length})`} className="sum-picks">
+          <div className="sum-list">
           {mine.length === 0 && <div className="dim">No players drafted.</div>}
           {mine.map(({ pick, player }) => (
             <div key={pick.pickNo} className={`sum-pick tone-${STAGE_TONE[pick.stage]}`}>
@@ -380,6 +379,7 @@ function DraftSummary({ career, pool }: { career: Career; pool: PlayerPool }) {
               <span>{money(career.progress[player!.id]?.salary ?? 0)}</span>
             </div>
           ))}
+          </div>
         </Box>
         <div className="sum-side">
           <div className="sum-stats">

@@ -283,12 +283,14 @@ export function PlayerProfile({ career, pool, id, back }: { career: Career; pool
             </Box>
           )}
           <Box label="HISTORY" className="prof-hist">
-            {(prog?.history ?? []).slice(-6).reverse().map((h, i) => (
-              <div key={i} className="hist-row">
-                {h.text}
-              </div>
-            ))}
-            {!prog && <div className="hist-row">Not on your roster.</div>}
+            <div className="hist-list">
+              {(prog?.history ?? []).slice(-6).reverse().map((h, i) => (
+                <div key={i} className="hist-row">
+                  {h.text}
+                </div>
+              ))}
+              {!prog && <div className="hist-row">Not on your roster.</div>}
+            </div>
           </Box>
         </div>
       </div>
