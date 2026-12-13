@@ -23,7 +23,7 @@ export const TUNING = {
     /** Speed factor for the first moment after a catch while the receiver secures the ball. */
     catchSlowdown: 0.45,
     /** Defenders chasing the ball carrier get a small burst. */
-    pursuitSpeedFactor: 1.06,
+    pursuitSpeedFactor: 1.14,
   },
   dip: {
     maxEnergy: 1,
