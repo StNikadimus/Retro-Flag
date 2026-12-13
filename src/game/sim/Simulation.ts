@@ -9,6 +9,7 @@ import { Field } from './field';
 import { add, approach, approachVec, clamp, clampLen, dist, len, lerp, norm, scale, sub, vec, type Vec2, type Vec3 } from './math';
 import {
   DEFENSE_CALLS,
+  ROUTES,
   buildRoute,
   formationSpot,
   insideSignFor,
@@ -725,7 +726,9 @@ export class Simulation {
     }
     if (!this.canTakeHandoff(r)) return;
     const route = r.route;
-    const arrived = !route || route.index >= route.waypoints.length || dist(r.pos, qb.pos) < this.t.handoff.autoMeshRange;
+    // He takes it on the move as he passes the QB (after a counter's jab or a delay's sink).
+    const meshAt = (route && ROUTES[route.name]?.meshAt) ?? 0;
+    const arrived = !route || route.index >= route.waypoints.length || (route.index >= meshAt && dist(r.pos, qb.pos) <= this.t.handoff.flickRange);
     if (arrived) this.startHandoff(qb, r, true);
   }
 
@@ -820,7 +823,8 @@ export class Simulation {
         return;
       }
       const meet = this.handoffMeetPoint()!;
-      if (dist(r.pos, meet) <= this.t.handoff.exchangeRange) {
+      // Close enough for the short flick (or right at the meeting spot): the ball goes to him.
+      if (dist(r.pos, qb.pos) <= this.t.handoff.flickRange || dist(r.pos, meet) <= this.t.handoff.exchangeRange) {
         h.phase = 'exchange';
         h.t = 0;
         qb.action = 'handoff';
@@ -888,9 +892,10 @@ export class Simulation {
       this.drive(p, seek(p.pos, meet, speed, 2.5), speed, dt);
       return;
     }
-    // Exchange: stay next to the QB, already leaning upfield.
-    const hold = vec(meet.x + d * 0.3, meet.y);
-    this.drive(p, seek(p.pos, hold, hs.exchangeRunSpeed, 1), hs.exchangeRunSpeed, dt);
+    // Exchange (the flick): he keeps running upfield at full speed and takes the ball on the move.
+    const run = p.attrs.speed * this.t.player.carrierSpeedFactor;
+    const lean = clamp(p.vel.y / Math.max(run, 0.1), -0.6, 0.6);
+    this.drive(p, scale(norm(vec(d, lean)), run), run, dt);
   }
 
   private decideReactions(target: Vec2, flight: number, throwerId: number): void {
@@ -1142,7 +1147,7 @@ export class Simulation {
         if (ho && h && r) {
           const k = clamp(ho.t / ho.exchangeTime, 0, 1);
           const e = k * k * (3 - 2 * k);
-          b.pos = { x: lerp(h.pos.x, r.pos.x, e), y: lerp(h.pos.y + 0.05, r.pos.y + 0.05, e), z: 1.1 - Math.sin(e * Math.PI) * 0.15 };
+          b.pos = { x: lerp(h.pos.x, r.pos.x, e), y: lerp(h.pos.y + 0.05, r.pos.y + 0.05, e), z: 1.1 + Math.sin(e * Math.PI) * 0.35 };
         }
         break;
       }

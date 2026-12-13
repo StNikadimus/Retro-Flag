@@ -11,6 +11,8 @@ export interface RouteDef {
   label: string;
   points: [number, number][];
   after: 'continue' | 'sit' | 'screen';
+  /** Handoff paths: the automatic flick may come once he is past this many waypoints (his jab or sink first). */
+  meshAt?: number;
 }
 
 export const ROUTES: Record<string, RouteDef> = {
@@ -26,11 +28,12 @@ export const ROUTES: Record<string, RouteDef> = {
   drag: { label: 'Drag', points: [[2, 0], [4, 18]], after: 'continue' },
   // Handoff runs: the RB lines up near the QB and comes to him for the ball (the QB never runs it).
   // Each path is a different timing and angle for the exchange; the runner reads the lane after it.
-  meshInside: { label: 'Inside mesh', points: [[1.4, 2.2]], after: 'sit' },
-  meshOutside: { label: 'Outside mesh', points: [[1.2, 1.5], [1.6, 4]], after: 'sit' },
-  meshSweep: { label: 'Sweep mesh', points: [[0.2, 2], [0.6, 7]], after: 'sit' },
-  meshCounter: { label: 'Counter mesh', points: [[0.4, -1.6], [1.4, 2.6]], after: 'sit' },
-  meshDelay: { label: 'Delayed mesh', points: [[-1.2, 0.3], [-1.2, 0.6], [1.6, 2.4]], after: 'sit' },
+  // He runs through the mesh without stopping; the QB flicks him the ball as he passes.
+  meshInside: { label: 'Inside mesh', points: [[1.4, 2.2], [4, 3]], after: 'continue', meshAt: 0 },
+  meshOutside: { label: 'Outside mesh', points: [[1.2, 1.5], [1.8, 4.5]], after: 'continue', meshAt: 0 },
+  meshSweep: { label: 'Sweep mesh', points: [[0.2, 2], [0.8, 8]], after: 'continue', meshAt: 1 },
+  meshCounter: { label: 'Counter mesh', points: [[0.4, -1.6], [1.4, 2.6], [4, 3.4]], after: 'continue', meshAt: 1 },
+  meshDelay: { label: 'Delayed mesh', points: [[-2.2, 0.2], [-2.2, 1], [2.6, 2.4], [5, 3]], after: 'continue', meshAt: 2 },
   // Screens (legal in flag: no contact): step up, then stand between a defender and the ball.
   screen: { label: 'Screen', points: [[1.5, 0]], after: 'screen' },
   screenOut: { label: 'Screen out', points: [[2, -2]], after: 'screen' },

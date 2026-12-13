@@ -24,8 +24,6 @@ export type TutorialSignal =
   | 'qb2Catch'
   /** The second QB's pass back caught by the QB. */
   | 'backToQb1'
-  /** The rules blocked a pass (second forward pass, or from past the line). */
-  | 'illegalBlocked'
   /** The user picked a handoff play before the snap and snapped it. */
   | 'pickRun'
   /** The user picked a double QB play before the snap and snapped it. */
@@ -67,7 +65,6 @@ export const LESSONS: Lesson[] = [
   { id: 'dqbRun', title: '2ND QB RUNS', text: 'Once the 2ND QB has it, swipe forward. Unlike the QB, he may run with it.', done: ['toQb2', 'qb2Run'], play: 'DOUBLE QB' },
   { id: 'dqbPass', title: '2ND QB THROWS', text: 'Once the 2ND QB has it, pull back and throw forward to a receiver.', done: ['toQb2', 'qb2Catch'], play: 'DOUBLE QB' },
   { id: 'dqbBack', title: 'PASS IT BACK', text: 'The 2ND QB gets the ball. Wait until your QB is behind him and his arrow turns GREEN, then tap it.', done: ['toQb2', 'backToQb1'], play: 'DOUBLE QB' },
-  { id: 'oneForward', title: 'PASS RULES', text: 'One forward pass a play, only from behind the line. Run the 2ND QB past it, then try to throw.', done: ['illegalBlocked'], play: 'DOUBLE QB' },
   { id: 'challenge', title: 'CHALLENGE', text: 'Score! Run one HANDOFF play and one DOUBLE QB play on the way.', done: ['handoff', 'toQb2', 'touchdown'], acrossPlays: true, yardsToGoal: 14 },
 ];
 

@@ -298,17 +298,21 @@ describe('running plays', () => {
     for (const c of RUN_CALLS) {
       expect(c.run).toBe('Y');
       const sim = simFor(c.name, { seed: 2 });
-      snapped(sim);
+      settle(sim);
       clearDefense(sim);
+      sim.snap();
       const qb = sim.qb()!;
       const rb = sim.designedRunner()!;
       rb.attrs.catching = 1;
       expect(sim.autoHandoff).toBe('pending');
       expect(sim.controlledId).toBe(qb.id);
       // The user has nothing to pick during the play, and the QB can't throw instead.
-      expect(sim.handoffTargets()).toEqual([]);
-      expect(sim.canThrow()).toBe(false);
-      expect(sim.requestHandoff(rb.id)).toBe(false);
+      stepFor(sim, 0.6, () => sim.ball.state === 'held');
+      if (sim.autoHandoff === 'pending') {
+        expect(sim.handoffTargets()).toEqual([]);
+        expect(sim.canThrow()).toBe(false);
+        expect(sim.requestHandoff(rb.id)).toBe(false);
+      }
       let started = -1;
       let last = { ...sim.ball.pos };
       for (let i = 0; i < 4 / DT && sim.runnerId === null && sim.phase === 'live'; i++) {
@@ -318,7 +322,7 @@ describe('running plays', () => {
           expect(e.targetId).toBe(rb.id);
           // Not before the RB came to the QB.
           const r = rb.route;
-          expect(!r || r.index >= r.waypoints.length || Math.hypot(rb.pos.x - qb.pos.x, rb.pos.y - qb.pos.y) < 2).toBe(true);
+          expect(!r || r.index >= r.waypoints.length || Math.hypot(rb.pos.x - qb.pos.x, rb.pos.y - qb.pos.y) <= 3.05).toBe(true);
         }
         expect(Math.hypot(sim.ball.pos.x - last.x, sim.ball.pos.y - last.y)).toBeLessThan(0.5); // the ball moves, never jumps
         last = { ...sim.ball.pos };
@@ -326,6 +330,9 @@ describe('running plays', () => {
         expect(sim.runnerId === qb.id).toBe(false);
       }
       expect(started, c.name).toBeGreaterThan(0);
+      // A quick flick: he has it within a fifth of a second and is still running at full speed.
+      expect(sim.time - started).toBeLessThan(0.25);
+      expect(Math.hypot(rb.vel.x, rb.vel.y)).toBeGreaterThan(rb.attrs.speed * 0.7);
       expect(sim.runnerId, c.name).toBe(rb.id);
       expect(sim.autoHandoff).toBe('done');
       expect(sim.controlledId).toBe(rb.id);

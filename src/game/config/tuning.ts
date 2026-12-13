@@ -68,17 +68,20 @@ export const TUNING = {
     maxPastLos: 5,
     /** The exchange starts when the runner is this close to his meeting spot beside the QB. */
     exchangeRange: 1.1,
+    /**
+     * A handoff is a short flick, not a touch: once the runner is this close to the QB the ball
+     * is tossed to him while he keeps running at full speed.
+     */
+    flickRange: 3,
     /** Meeting spot: this far beside the QB, and this far ahead of him. */
     meetSide: 0.85,
     meetAhead: 0.35,
-    /** Base length of the exchange (ball moving hand to hand), seconds. Scaled by QB awareness. */
-    exchangeTime: 0.3,
+    /** Base length of the exchange (the ball's short flick to the runner), seconds. Scaled by QB awareness. */
+    exchangeTime: 0.16,
     /** How fast the QB steps toward the runner while waiting. */
     qbStepSpeed: 2.4,
     /** The runner's speed while taking the ball: he takes it on the move, but stays beside the QB. */
     exchangeRunSpeed: 5,
-    /** Run plays: the QB hands off by himself once the RB is this close (or has finished his path). */
-    autoMeshRange: 1.8,
     /** Run plays: no handoff by this many seconds after the snap means it failed (the QB plays on). */
     autoGiveUp: 3.2,
     /** Double QB plays: the QB passes back to the second QB no sooner than this after the snap (he has settled from his drop). */

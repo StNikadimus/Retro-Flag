@@ -465,11 +465,11 @@ describe('run plays', () => {
     const sim = new Simulation(DEFAULT_RULES, runSetup(0));
     settle(sim);
     sim.snap();
-    stepFor(sim, 0.5);
     expect(sim.autoHandoff).toBe('pending');
-    expect(sim.canThrow()).toBe(false);
     sim.designedRunner()!.stumbleTimer = 1;
-    stepFor(sim, 0.9);
+    stepFor(sim, 0.2);
+    expect(sim.canThrow()).toBe(false); // the snap is still coming
+    stepFor(sim, 0.4);
     expect(sim.autoHandoff).toBe('failed');
     expect(sim.canThrow()).toBe(true);
     const x = sim.players.find((p) => p.team === 'home' && p.role === 'X')!;

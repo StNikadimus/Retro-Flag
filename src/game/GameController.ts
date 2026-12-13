@@ -687,7 +687,6 @@ export class GameController {
     if (e.type === 'spin') this.tutorialSignal('spin');
     else if (e.type === 'throw') this.tutorialSignal('throw');
     else if (e.type === 'handoff') this.tutorialSignal('handoff');
-    else if (e.type === 'illegalPass') this.tutorialSignal('illegalBlocked');
     else if (e.type === 'tuck' && sim.byId(e.playerId) === sim.secondQb()) this.tutorialSignal('qb2Run');
     else if (e.type === 'catch' && sim.byId(e.playerId)?.team === 'home') {
       const catcher = sim.byId(e.playerId)!;
