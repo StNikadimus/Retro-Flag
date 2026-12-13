@@ -11,7 +11,7 @@ import { Simulation } from './sim/Simulation';
 import { TEAMS, type RosterEntry } from './sim/teams';
 import type { DefenseRole, OffenseRole, SimEvent } from './sim/types';
 import { MatchStatsTracker, type PlayerStats } from './career/stats';
-import { Tutorial } from './career/tutorial';
+import { LESSONS, Tutorial } from './career/tutorial';
 import type { CoachingLog, MatchCoaching, PlayContext } from './career/coaching/playcalling';
 import { Store, type GameMode, type Screen } from '../ui/store';
 import type { MatchLooks } from './render/looks';
@@ -198,6 +198,13 @@ export class GameController {
     this.store.set({ mode, tutorial: null });
   }
 
+  /** The current lesson comes after the first running lesson, so runs have been taught. */
+  private tutorialRunsLearned(): boolean {
+    const l = this.tutorial?.lesson;
+    const first = LESSONS.findIndex((x) => x.id === 'run');
+    return !!l && LESSONS.indexOf(l) > first;
+  }
+
   private tutorialSignal(sig: Parameters<Tutorial['signal']>[0]): void {
     if (this.tutorial?.signal(sig)) this.pushTutorial();
   }
@@ -243,6 +250,8 @@ export class GameController {
   playAllowed(i: number): boolean {
     const call = ALL_CALLS[i];
     if (!call || (playKind(call) !== 'pass' && !this.match.runAllowed())) return false;
+    // Tutorial: no runs or double QB plays before the lessons that teach them.
+    if (this.tutorial && playKind(call) !== 'pass' && !this.tutorialRunsLearned()) return false;
     // Career: only plays in your OC's playbook.
     const book = this.activeCoaching()?.playbook();
     return !book || book.includes(call.name);
@@ -565,11 +574,11 @@ export class GameController {
         coachNote = call.note;
       }
     }
-    // Tutorial: the lesson's play, otherwise a pass play or a handoff run.
+    // Tutorial: the lesson's play, otherwise a pass play (handoff runs too, once the running lessons are reached).
     const lesson = this.tutorial?.lesson;
     if (lesson?.play) next = Math.max(0, ALL_CALLS.findIndex((p) => p.name === lesson.play));
     else if (this.tutorial) {
-      const pool = [...PLAY_CALLS, ...(runAllowed ? RUN_CALLS : [])];
+      const pool = [...PLAY_CALLS, ...(runAllowed && this.tutorialRunsLearned() ? RUN_CALLS : [])];
       next = ALL_CALLS.indexOf(pool[this.rng.int(pool.length)]);
     }
     this.selectedPlay = next;
