@@ -393,6 +393,7 @@ describe('reliability', () => {
         next = match.simulateCpuDrive().next;
       } else if (next === 'halftime') {
         match.startSecondHalf();
+        quarters.add(match.half);
         next = match.simulateCpuDrive().next;
       }
     }

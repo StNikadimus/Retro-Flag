@@ -64,6 +64,8 @@ export class GameController {
   private tracker: MatchStatsTracker | null = null;
   private tutorial: Tutorial | null = null;
   private tutorialCatchX: number | null = null;
+  /** Set by the renderer: the handoff target under a tap (screen px), or null. */
+  pickHandoffTarget: ((x: number, y: number) => number | null) | null = null;
   /** Called when a career game reaches CONTINUE on the final screen. */
   onCareerEnd: ((r: CareerGameResult) => void) | null = null;
   /** Called when the tutorial is finished or skipped. */
@@ -238,7 +240,26 @@ export class GameController {
   canAim(): boolean {
     const sim = this.sim;
     const qb = sim.qb();
-    return sim.phase === 'live' && !sim.passThrown && sim.isQbPhase() && !!qb && sim.controlledId === qb.id;
+    return sim.phase === 'live' && !sim.passThrown && !sim.handoff && sim.isQbPhase() && !!qb && sim.controlledId === qb.id;
+  }
+
+  /** Teammates with a handoff arrow right now (the user's QB has the ball). */
+  handoffTargets(): number[] {
+    const sim = this.sim;
+    const qb = sim.qb();
+    if (this.screen !== 'live' || !qb || sim.controlledId !== qb.id) return [];
+    return sim.handoffTargets().map((p) => p.id);
+  }
+
+  /** Tap on a handoff arrow: hand off to that teammate (tap the same one again to call it off). */
+  tapHandoff(targetId: number): boolean {
+    const sim = this.sim;
+    if (this.screen !== 'live') return false;
+    if (sim.handoff) return sim.handoff.targetId === targetId && sim.cancelHandoff();
+    if (!sim.requestHandoff(targetId)) return false;
+    this.aim = null;
+    sim.aimTarget = null;
+    return true;
   }
 
   snap(): boolean {
@@ -343,8 +364,11 @@ export class GameController {
       case 'steerEnd':
         this.steerAnchor = null;
         break;
-      case 'tap':
+      case 'tap': {
+        const id = this.pickHandoffTarget?.(e.x, e.y) ?? null;
+        if (id !== null) this.tapHandoff(id);
         break;
+      }
     }
   }
 
@@ -388,6 +412,7 @@ export class GameController {
       if (wasLive && this.screen === 'live' && !this.tutorial) this.match.tick(step);
       this.acc -= step;
     }
+    const sim0 = this.sim;
     for (const e of this.sim.drainEvents()) {
       this.fx.push(e);
       this.tracker?.onEvent(e, this.sim);
@@ -395,6 +420,12 @@ export class GameController {
       if (e.type === 'dead' || e.type === 'throw') {
         if (e.type === 'dead') this.gestures.reset();
         this.aim = null;
+      }
+      if (e.type === 'handoffStart') {
+        // The handoff takes over the QB: end any aim or steer in progress.
+        this.aim = null;
+        this.steerAnchor = null;
+        sim0.dipHeld = false;
       }
       if (e.type === 'controlTransfer' || e.type === 'interception') {
         this.steerAnchor = null;

@@ -148,6 +148,7 @@ export class Match {
       defenseCall,
       isConversion: this.conversion !== null,
       seed,
+      down: this.down,
     };
   }
 
@@ -213,7 +214,7 @@ export class Match {
     const newLos = clamp(spot, f.ownGoal('home') + 0.5, f.attackGoal('home') - 1);
     let title = this.kindTitle(r, gained);
     let detail = this.detailText(r, gained);
-    let tone: Tone = gained > 0 && !stopped ? 'good' : r.kind === 'sack' ? 'bad' : 'neutral';
+    let tone: Tone = r.kind === 'fumble' ? 'bad' : gained > 0 && !stopped ? 'good' : r.kind === 'sack' ? 'bad' : 'neutral';
     this.los = newLos;
     if (this.lineToGain !== f.attackGoal('home') && (newLos - this.lineToGain) * d >= 0) {
       this.down = 1;
@@ -241,6 +242,8 @@ export class Match {
         return gained > 0 ? `+${gained} YARDS` : gained < 0 ? `${gained} YARDS` : 'NO GAIN';
       case 'diveCatch':
         return 'DIVING CATCH!';
+      case 'fumble':
+        return 'FUMBLE!';
       case 'sack':
         return 'SACKED!';
       case 'incomplete':
@@ -265,6 +268,8 @@ export class Match {
         return `${r.carrierName} lays out for it, ${gained >= 0 ? 'gain' : 'loss'} of ${yards}`;
       case 'sack':
         return `${r.defenderName} pulls the QB's flag, loss of ${yards}`;
+      case 'fumble':
+        return `${r.carrierName} drops the handoff, dead at the spot, ${gained >= 0 ? 'gain' : 'loss'} of ${yards}`;
       case 'outOfBounds':
         return `${r.carrierName} steps out, ${gained >= 0 ? 'gain' : 'loss'} of ${yards}`;
       case 'incomplete':
@@ -290,6 +295,21 @@ export class Match {
     return `${two ? '2' : '1'}-pt try ${good ? 'good' : 'no good'}.`;
   }
 
+  /**
+   * The CPU offense's run-or-pass call: never in a no-run zone (within 5 yards
+   * of midfield before the first down, or of the goal line, so never on short
+   * yardage), often on a manageable distance, rarely when it needs a lot or is
+   * down to its last try.
+   */
+  cpuHandsOff(down: number, toGo: number, toGoal: number, beforeMidfield: boolean): boolean {
+    const noRun = this.rules.noRunZoneDepth;
+    if (toGoal <= noRun || (beforeMidfield && toGo <= noRun && toGo > 0)) return false;
+    const yards = beforeMidfield ? toGo : toGoal;
+    const last = down >= this.rules.downsPerSeries;
+    const p = yards <= 10 ? (last ? 0.25 : 0.5) : yards <= 18 ? (last ? 0.05 : 0.22) : 0.08;
+    return this.rng.chance(p);
+  }
+
   /** Simulates a CPU possession play-by-play with the same downs rules. */
   simulateCpuDrive(defense?: CpuDriveDefense): DriveSummary {
     const r = this.rules;
@@ -301,6 +321,7 @@ export class Match {
     let plays = 0;
     let time = 0;
     let outcome: 'td' | 'int' | 'downs' | 'clock' = 'downs';
+    let runs = 0;
     // A drive can run over a quarter break; it only stops at halftime or the end.
     const budget = this.secondsToBreak();
     for (;;) {
@@ -308,14 +329,25 @@ export class Match {
       time += r.cpuSecondsPerPlay;
       const adj = defense?.play({ down, toGo: Math.max(0, line - pos), toGoal: len - pos, clock: budget - time }) ?? { stop: 0, int: 0, gain: 1, big: 0 };
       const roll = this.rng.next();
-      if (roll < 0.06 - 0.03 * s + adj.int) {
-        outcome = 'int';
-        break;
-      }
-      if (roll >= 0.42 - 0.12 * s + adj.stop) {
-        let gain = this.rng.range(3, 12 + 8 * s) * adj.gain;
-        if (this.rng.chance(Math.max(0, 0.1 + 0.1 * s + adj.big))) gain += this.rng.range(10, 25);
-        pos += gain;
+      if (this.cpuHandsOff(down, line - pos, len - pos, line < len)) {
+        // Handoff: no interception risk and rarely a stop for no gain, but shorter gains.
+        // Your flag pullers (adj.stop) matter even more against the run.
+        runs++;
+        if (roll >= 0.22 - 0.08 * s + adj.stop * 1.3) {
+          let gain = this.rng.range(1, 6 + 5 * s) * adj.gain;
+          if (this.rng.chance(Math.max(0, 0.05 + 0.06 * s + adj.big))) gain += this.rng.range(8, 20);
+          pos += gain;
+        }
+      } else {
+        if (roll < 0.06 - 0.03 * s + adj.int) {
+          outcome = 'int';
+          break;
+        }
+        if (roll >= 0.42 - 0.12 * s + adj.stop) {
+          let gain = this.rng.range(3, 12 + 8 * s) * adj.gain;
+          if (this.rng.chance(Math.max(0, 0.1 + 0.1 * s + adj.big))) gain += this.rng.range(10, 25);
+          pos += gain;
+        }
       }
       if (pos >= len) {
         outcome = 'td';
@@ -340,7 +372,7 @@ export class Match {
     defense?.end(outcome, plays);
     const away = this.awayName.toUpperCase();
     const yards = Math.round(Math.min(pos, len) - r.possessionStartYard);
-    const lines = [`${plays} plays, ${yards} yards, ${formatClock(time)}`];
+    const lines = [`${plays} plays (${runs} ${runs === 1 ? 'run' : 'runs'}), ${yards} yards, ${formatClock(time)}`];
     let title: string;
     let tone: Tone = 'good';
     if (outcome === 'td') {

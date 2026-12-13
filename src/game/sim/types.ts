@@ -6,7 +6,7 @@ export type DefenseRole = 'R' | 'CB1' | 'CB2' | 'LB' | 'S';
 export type Role = OffenseRole | DefenseRole;
 
 /** Timed actions. Animation choice is derived from these plus velocity by the renderer. */
-export type PlayerAction = 'none' | 'snap' | 'throw' | 'catch' | 'dive' | 'spin' | 'flag_pull' | 'celebrate' | 'stumble';
+export type PlayerAction = 'none' | 'snap' | 'throw' | 'catch' | 'dive' | 'spin' | 'flag_pull' | 'celebrate' | 'stumble' | 'handoff';
 
 export interface Attributes {
   /** Top speed, yards per second. */
@@ -102,6 +102,7 @@ export interface Ball {
 
 export type PlayResultKind =
   | 'flag'
+  | 'fumble'
   | 'diveCatch'
   | 'sack'
   | 'touchdown'
@@ -111,6 +112,24 @@ export type PlayResultKind =
   | 'passClock'
   | 'illegalRun'
   | 'timeout';
+
+/**
+ * A handoff in progress. The QB keeps the ball (and can still lose his flag)
+ * until the exchange finishes; only then does the runner become the carrier.
+ */
+export interface Handoff {
+  targetId: number;
+  /** approach: the runner comes back to the QB. exchange: the ball moves hand to hand. */
+  phase: 'approach' | 'exchange';
+  /** Seconds in the current phase. */
+  t: number;
+  /** Length of the exchange, from the QB's awareness. */
+  exchangeTime: number;
+  /** Side of the QB (+1 / -1 across the field) the runner takes the ball on. */
+  side: 1 | -1;
+  /** Chosen by the AI (not the user). */
+  byAi: boolean;
+}
 
 export interface PlayResult {
   kind: PlayResultKind;
@@ -137,6 +156,10 @@ export type SimEvent =
   | { type: 'spin'; playerId: number }
   | { type: 'dive'; playerId: number }
   | { type: 'touchdown'; playerId: number }
+  | { type: 'handoffStart'; qbId: number; targetId: number }
+  | { type: 'handoff'; qbId: number; playerId: number }
+  | { type: 'handoffCancel'; targetId: number; reason: string }
+  | { type: 'fumble'; playerId: number }
   | { type: 'dead'; result: PlayResult };
 
 export interface PlayCall {
@@ -157,4 +180,6 @@ export interface PlaySetup {
   defenseCall: DefenseCallName;
   isConversion: boolean;
   seed: number;
+  /** Current down (for the AI's run-or-pass read). */
+  down?: number;
 }

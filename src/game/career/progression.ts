@@ -55,6 +55,7 @@ export function xpFromStats(s: PlayerStats, won: boolean): { total: number; part
     { label: 'Catches', xp: cap(s.catches * x.perCatch) },
     { label: 'Receiving yards', xp: cap(s.recYards * x.perReceivingYard) },
     { label: 'Yards after catch', xp: cap(s.yac * x.perYardAfterCatch) },
+    { label: 'Rushing yards', xp: cap((s.rushYards ?? 0) * x.perRushYard) },
     { label: 'Touchdowns', xp: cap(s.td * x.perTouchdown) },
     { label: 'Flag grabs dodged', xp: cap(s.dodges * x.perFlagDodge) },
     { label: 'Flag pulls', xp: cap(s.flagPulls * x.perFlagPull) },

@@ -1,7 +1,7 @@
 import { ATTRIBUTE_EFFECTS, attrFactor, attrValue } from '../config/attributes';
 import type { RulesConfig } from '../config/rules';
 import { TUNING } from '../config/tuning';
-import { runAiCarrier, runEscort, runOffenseInFlight, runRoute } from '../ai/offenseAI';
+import { runAiCarrier, runAiQb, runEscort, runOffenseInFlight, runRoute } from '../ai/offenseAI';
 import { runCoverage, runDefenseInFlight, runPursuit } from '../ai/defenseAI';
 import { seek } from '../ai/steering';
 import { planThrow, sampleTrajectory, stepBall } from './ballPhysics';
@@ -21,6 +21,7 @@ import type {
   DefenseCallName,
   Ball,
   DefenseRole,
+  Handoff,
   OffenseRole,
   PlayCall,
   PlayResult,
@@ -73,6 +74,10 @@ export class Simulation {
   dipHeld = false;
   /** Where the QB is currently aiming (the defense reads his eyes). */
   aimTarget: Vec2 | null = null;
+  /** A handoff in progress (the QB still has the ball), or null. */
+  handoff: Handoff | null = null;
+  /** The runner who took a handoff this play (a run play), or null. */
+  runnerId: number | null = null;
   private regenDelay = 0;
   private dived = new Set<number>();
   private events: SimEvent[] = [];
@@ -249,8 +254,14 @@ export class Simulation {
   }
   canThrow(): boolean {
     const qb = this.qb();
-    if (!qb || this.phase !== 'live' || this.passThrown) return false;
-    if (this.ball.state !== 'held' || this.ball.holderId !== qb.id || this.controlledId !== qb.id) return false;
+    return !!qb && this.controlledId === qb.id && this.qbMayRelease();
+  }
+
+  /** The QB has the ball behind the line and is not in the middle of a handoff. */
+  private qbMayRelease(): boolean {
+    const qb = this.qb();
+    if (!qb || this.phase !== 'live' || this.passThrown || this.handoff) return false;
+    if (this.ball.state !== 'held' || this.ball.holderId !== qb.id) return false;
     const d = this.field.dir(qb.team);
     return this.rules.qbMayCrossLos || (qb.pos.x - this.setup.los) * d < 0;
   }
@@ -323,14 +334,14 @@ export class Simulation {
   /** Swipe up/down: move the controlled player toward that side of the field. */
   nudgeLateral(yards: number): void {
     const p = this.controlled();
-    if (!p || !this.isUserControllable(p)) return;
+    if (!p || !this.isUserControllable(p) || this.handoff) return;
     const base = Math.abs(p.lateralTarget - p.pos.y) > 10 ? p.pos.y : p.lateralTarget;
     this.setLateralTarget(base + yards);
   }
 
   setLateralTarget(y: number): void {
     const p = this.controlled();
-    if (!p || !this.isUserControllable(p)) return;
+    if (!p || !this.isUserControllable(p) || this.handoff) return;
     const W = this.field.width;
     p.lateralTarget = this.isQbPhase() ? clamp(y, 1, W - 1) : clamp(y, -1.5, W + 1.5);
   }
@@ -338,7 +349,7 @@ export class Simulation {
   /** Forward swipe: spin move. */
   requestSpin(): boolean {
     const p = this.controlled();
-    if (!p || !this.isUserControllable(p) || p.spinCooldown > 0 || p.spinTimer > 0) return false;
+    if (!p || !this.isUserControllable(p) || this.handoff || p.spinCooldown > 0 || p.spinTimer > 0) return false;
     p.spinTimer = this.t.spin.duration;
     p.spinCooldown = this.t.spin.cooldown * attrFactor(p.attrs.agility, E.spinCooldown);
     p.action = 'spin';
@@ -373,6 +384,17 @@ export class Simulation {
 
   throwTo(target: Vec2): boolean {
     if (!this.canThrow()) return false;
+    return this.release(target);
+  }
+
+  /** The AI quarterback's throw (offense not controlled by the user). */
+  aiThrowTo(target: Vec2): boolean {
+    const qb = this.qb();
+    if (!qb || this.controlledId === qb.id || !this.qbMayRelease()) return false;
+    return this.release(target);
+  }
+
+  private release(target: Vec2): boolean {
     const qb = this.qb()!;
     let tgt = this.clampAim(target);
     const spread = this.throwSpread(qb, dist(qb.pos, tgt));
@@ -422,6 +444,186 @@ export class Simulation {
     return perYard * distance;
   }
 
+  // ---------------------------------------------------------------- handoffs
+
+  /**
+   * True when the QB may hand off now: live play, he holds the ball, no pass or
+   * handoff yet, and the line of scrimmage is not in a no-run zone (official
+   * flag rule: no running plays within 5 yards of midfield or the goal line).
+   */
+  handoffAllowed(): boolean {
+    const qb = this.qb();
+    if (!qb || this.phase !== 'live' || this.passThrown || this.handoff || this.runnerId !== null) return false;
+    if (this.ball.state !== 'held' || this.ball.holderId !== qb.id) return false;
+    return !this.inNoRunZone();
+  }
+
+  /** The line of scrimmage is inside one of the offense's no-run zones. */
+  inNoRunZone(): boolean {
+    const L = this.setup.los;
+    const d = this.field.dir(this.setup.offense);
+    // A zone covers the yards just before the line it protects (not the line itself).
+    return this.field.noRunZones(this.setup.offense).some(([a, b]) => (d > 0 ? L >= a && L < b : L > a && L <= b));
+  }
+
+  /** A teammate the QB can hand the ball to right now (near enough, not too far downfield, on his feet). */
+  canTakeHandoff(p: Player): boolean {
+    const qb = this.qb();
+    if (!qb || p.team !== qb.team || p === qb || p.diveTimer > 0 || p.stumbleTimer > 0) return false;
+    const h = this.t.handoff;
+    const d = this.field.dir(qb.team);
+    const inField = p.pos.y > 0.5 && p.pos.y < this.field.width - 0.5;
+    return inField && dist(p.pos, qb.pos) <= h.maxRange && (p.pos.x - this.setup.los) * d <= h.maxPastLos;
+  }
+
+  /** Teammates the QB can hand off to now (empty when a handoff is not allowed). */
+  handoffTargets(): Player[] {
+    if (!this.handoffAllowed()) return [];
+    return this.players.filter((p) => this.canTakeHandoff(p));
+  }
+
+  /**
+   * Starts a handoff to a teammate. The user's QB only when the user controls
+   * him; the AI's QB with `byAi`. The QB keeps the ball until the exchange ends.
+   */
+  requestHandoff(targetId: number, byAi = false): boolean {
+    const qb = this.qb();
+    const r = this.byId(targetId);
+    if (!qb || !r || !this.handoffAllowed() || !this.canTakeHandoff(r)) return false;
+    if (byAi ? this.controlledId === qb.id : this.controlledId !== qb.id) return false;
+    // He takes it on his side of the QB, unless that would put the exchange out of bounds.
+    let side: 1 | -1 = r.pos.y >= qb.pos.y ? 1 : -1;
+    const meetY = qb.pos.y + side * this.t.handoff.meetSide;
+    if (meetY < 0.8 || meetY > this.field.width - 0.8) side = side > 0 ? -1 : 1;
+    this.handoff = {
+      targetId,
+      phase: 'approach',
+      t: 0,
+      exchangeTime: this.t.handoff.exchangeTime * attrFactor(qb.attrs.awareness, E.handoffTiming),
+      side,
+      byAi,
+    };
+    qb.dipping = false;
+    this.aimTarget = null;
+    this.events.push({ type: 'handoffStart', qbId: qb.id, targetId });
+    return true;
+  }
+
+  /** Calls off a handoff before the exchange starts (the QB keeps the ball). */
+  cancelHandoff(reason = 'Cancelled'): boolean {
+    const h = this.handoff;
+    if (!h || h.phase !== 'approach') return false;
+    this.handoff = null;
+    const r = this.byId(h.targetId);
+    if (r?.route) {
+      // He settles in space instead of running his old route back downfield.
+      r.route.index = r.route.waypoints.length;
+      r.route.after = 'sit';
+    }
+    this.events.push({ type: 'handoffCancel', targetId: h.targetId, reason });
+    return true;
+  }
+
+  /** Where the runner takes the ball: beside the QB, a step ahead of him. */
+  handoffMeetPoint(): Vec2 | null {
+    const h = this.handoff;
+    const qb = this.qb();
+    if (!h || !qb) return null;
+    const d = this.field.dir(qb.team);
+    return vec(qb.pos.x + d * this.t.handoff.meetAhead, qb.pos.y + h.side * this.t.handoff.meetSide);
+  }
+
+  private updateHandoff(dt: number): void {
+    const h = this.handoff;
+    const qb = this.qb();
+    const r = h ? this.byId(h.targetId) : null;
+    if (!h || !qb || !r) return;
+    if (this.ball.holderId !== qb.id || this.ball.state !== 'held') {
+      this.handoff = null;
+      return;
+    }
+    h.t += dt;
+    if (h.phase === 'approach') {
+      if (r.diveTimer > 0 || r.stumbleTimer > 0) {
+        this.cancelHandoff('Runner went down');
+        return;
+      }
+      if (h.t > this.t.handoff.approachTimeout) {
+        this.cancelHandoff('Too slow to the QB');
+        return;
+      }
+      const meet = this.handoffMeetPoint()!;
+      if (dist(r.pos, meet) <= this.t.handoff.exchangeRange) {
+        h.phase = 'exchange';
+        h.t = 0;
+        qb.action = 'handoff';
+        qb.actionTimer = h.exchangeTime + 0.1;
+        r.action = 'handoff';
+        r.actionTimer = h.exchangeTime + 0.3;
+      }
+      return;
+    }
+    if (h.t >= h.exchangeTime) this.finishHandoff(qb, r);
+  }
+
+  /** The ball reaches the runner's hands: he becomes the carrier (or it is fumbled). */
+  private finishHandoff(qb: Player, r: Player): void {
+    const h = this.t.handoff;
+    this.handoff = null;
+    const opp = this.nearestOpponent(qb);
+    const pressure = opp ? clamp(1 - dist(opp.pos, qb.pos) / E.pressureRadius, 0, 1) : 0;
+    const chance =
+      (h.fumbleBase + h.fumblePressure * pressure * (1 - attrValue(qb.attrs.awareness, E.handoffPoise, 0))) *
+      attrFactor(r.attrs.catching, E.handoffSecurity);
+    if (this.rng.chance(chance)) {
+      // Flag football: a fumble is dead where the ball hits the ground; the offense keeps it.
+      const b = this.ball;
+      b.state = 'loose';
+      b.holderId = null;
+      b.vel = { x: 0, y: 0, z: 0 };
+      this.events.push({ type: 'fumble', playerId: r.id });
+      this.endPlay({ kind: 'fumble', team: this.setup.offense, spotX: clamp(b.pos.x, 0, this.field.length), completed: false, intercepted: false, reason: 'Fumbled handoff', carrierName: r.name });
+      return;
+    }
+    this.ball.holderId = r.id;
+    this.runnerId = r.id;
+    r.lateralTarget = r.pos.y;
+    // Defenders need a moment (awareness) to read the run before they chase.
+    for (const o of this.opponentsOf(r)) o.reactTimer = attrValue(o.attrs.awareness, E.runRead, 0.25);
+    this.events.push({ type: 'handoff', qbId: qb.id, playerId: r.id });
+    if (r.team === USER_TEAM) {
+      this.controlledId = r.id;
+      this.events.push({ type: 'controlTransfer', playerId: r.id });
+    }
+  }
+
+  /** The QB and runner during a handoff: their movement is scripted so inputs cannot break the exchange. */
+  private moveForHandoff(p: Player, dt: number): void {
+    const h = this.handoff!;
+    const qb = this.qb()!;
+    const hs = this.t.handoff;
+    p.dipping = false;
+    const meet = this.handoffMeetPoint()!;
+    const d = this.field.dir(p.team);
+    if (p === qb) {
+      // The QB stays put (he cannot cross the line) and steps toward the runner's side.
+      const runner = this.byId(h.targetId)!;
+      const wantY = h.phase === 'approach' ? clamp(qb.pos.y + (runner.pos.y - qb.pos.y) * 0.25, 1, this.field.width - 1) : qb.pos.y;
+      const desired = vec(0, clamp((wantY - qb.pos.y) * 3, -hs.qbStepSpeed, hs.qbStepSpeed));
+      this.drive(p, desired, hs.qbStepSpeed, dt);
+      return;
+    }
+    if (h.phase === 'approach') {
+      // Come back to the QB; awareness gives a sharper, faster approach, agility (drive) a quicker turn.
+      const speed = p.attrs.speed * attrFactor(p.attrs.awareness, E.handoffApproach);
+      this.drive(p, seek(p.pos, meet, speed, 2.5), speed, dt);
+      return;
+    }
+    // Exchange: stay next to the QB, already leaning upfield.
+    const hold = vec(meet.x + d * 0.3, meet.y);
+    this.drive(p, seek(p.pos, hold, hs.exchangeRunSpeed, 1), hs.exchangeRunSpeed, dt);
+  }
+
   private decideReactions(target: Vec2, flight: number): void {
     let best: Player | null = null;
     let bestEta = Infinity;
@@ -457,8 +659,11 @@ export class Simulation {
     this.time += dt;
     this.updateTimers(dt);
     if (this.ball.state === 'air') this.considerDives();
+    this.updateHandoff(dt);
+    const qbId = this.qb()?.id;
     for (const p of this.players) {
       if (p.diveTimer > 0) this.updateDive(p, dt);
+      else if (this.handoff && (p.id === this.handoff.targetId || p.id === qbId)) this.moveForHandoff(p, dt);
       else if (this.isUserControllable(p)) this.controlUser(p, dt);
       else this.runAI(p, dt);
     }
@@ -568,7 +773,7 @@ export class Simulation {
     }
     if (this.isQbPhase()) {
       if (p.team === off) {
-        if (p.role === 'QB') this.drive(p, vec(), p.attrs.speed, dt);
+        if (p.role === 'QB') runAiQb(this, p, dt);
         else runRoute(this, p, dt);
       } else runCoverage(this, p, dt);
       return;
@@ -580,6 +785,7 @@ export class Simulation {
     }
     if (p === carrier) runAiCarrier(this, p, dt);
     else if (p.team === carrier.team) runEscort(this, p, carrier, dt);
+    else if (p.reactTimer > 0 && this.runnerId === carrier.id) runCoverage(this, p, dt); // still reading the handoff
     else runPursuit(this, p, carrier, dt);
   }
 
@@ -637,6 +843,14 @@ export class Simulation {
       case 'held': {
         const h = this.byId(b.holderId);
         if (h) b.pos = { x: h.pos.x + h.facing * 0.35, y: h.pos.y + 0.05, z: 1.1 };
+        // Handoff exchange: the ball travels from the QB's hands into the runner's.
+        const ho = this.handoff;
+        const r = ho?.phase === 'exchange' ? this.byId(ho.targetId) : null;
+        if (ho && h && r) {
+          const k = clamp(ho.t / ho.exchangeTime, 0, 1);
+          const e = k * k * (3 - 2 * k);
+          b.pos = { x: lerp(h.pos.x, r.pos.x, e), y: lerp(h.pos.y + 0.05, r.pos.y + 0.05, e), z: 1.1 - Math.sin(e * Math.PI) * 0.15 };
+        }
         break;
       }
       case 'snap': {
@@ -942,6 +1156,7 @@ export class Simulation {
     if (this.phase !== 'live') return;
     this.phase = 'dead';
     this.result = r;
+    this.handoff = null;
     this.deadTime = 0;
     this.aimTarget = null;
     for (const p of this.players) p.dipping = false;

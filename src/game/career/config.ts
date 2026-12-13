@@ -131,6 +131,8 @@ export const CAREER_CONFIG = {
     perCatch: 6,
     perReceivingYard: 0.6,
     perYardAfterCatch: 0.3,
+    /** Yards gained after taking a handoff. */
+    perRushYard: 0.5,
     perTouchdown: 25,
     /** Your carrier makes a defender miss his flag grab. */
     perFlagDodge: 4,

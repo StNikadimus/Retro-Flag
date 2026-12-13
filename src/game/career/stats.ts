@@ -12,6 +12,9 @@ export interface PlayerStats {
   catches: number;
   recYards: number;
   yac: number;
+  /** Handoffs taken and the yards gained on them. */
+  rushes: number;
+  rushYards: number;
   td: number;
   dodges: number;
   /** Defensive stats come from the simulated CPU drives. */
@@ -28,6 +31,8 @@ export const emptyStats = (): PlayerStats => ({
   catches: 0,
   recYards: 0,
   yac: 0,
+  rushes: 0,
+  rushYards: 0,
   td: 0,
   dodges: 0,
   flagPulls: 0,
@@ -42,6 +47,7 @@ export class MatchStatsTracker {
   readonly stats: Record<string, PlayerStats> = {};
   private catchX: number | null = null;
   private catcher: string | null = null;
+  private rusher: string | null = null;
   private rng = new Rng(Date.now());
 
   constructor(
@@ -67,7 +73,15 @@ export class MatchStatsTracker {
       case 'snap':
         this.catchX = null;
         this.catcher = null;
+        this.rusher = null;
         break;
+      case 'handoff': {
+        const id = this.of(sim, e.playerId);
+        if (!id) break;
+        this.stats[id].rushes++;
+        this.rusher = id;
+        break;
+      }
       case 'throw':
         if (qb) this.stats[qb].attempts++;
         break;
@@ -106,8 +120,12 @@ export class MatchStatsTracker {
           this.stats[this.catcher].yac += yac;
           if (qb) this.stats[qb].passYards += gain;
         }
+        if (this.rusher && r.team === 'home' && !r.intercepted) {
+          this.stats[this.rusher].rushYards += Math.round((r.spotX - sim.setup.los) * sim.field.dir('home'));
+        }
         this.catcher = null;
         this.catchX = null;
+        this.rusher = null;
         break;
       }
     }
@@ -139,6 +157,7 @@ export function statLine(s: PlayerStats): string {
   const parts: string[] = [];
   if (s.attempts) parts.push(`${s.completions}/${s.attempts} ${s.passYards} yds${s.passTd ? `, ${s.passTd} TD` : ''}${s.intThrown ? `, ${s.intThrown} INT` : ''}`);
   if (s.catches) parts.push(`${s.catches} rec ${s.recYards} yds`);
+  if (s.rushes) parts.push(`${s.rushes} rush ${s.rushYards} yds`);
   if (s.td && !s.attempts) parts.push(`${s.td} TD`);
   if (s.flagPulls) parts.push(`${s.flagPulls} pulls`);
   if (s.ints) parts.push(`${s.ints} INT`);

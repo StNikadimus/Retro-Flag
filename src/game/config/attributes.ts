@@ -49,6 +49,16 @@ export const ATTRIBUTE_EFFECTS = {
   /** Catching: chance factor on contested balls (a defender close). Good hands hold on better. */
   contestedHands: [1.4, 0.6] as const,
 
+  /** Handoffs. QB awareness: how quick and clean the exchange is (factor on its length). */
+  handoffTiming: [1.4, 0.75] as const,
+  /** Runner awareness: how sharply he comes back to the QB (factor on his approach speed). */
+  handoffApproach: [0.82, 1.02] as const,
+  /** Runner hands (catching): factor on the fumble chance. QB awareness: poise with a defender close. */
+  handoffSecurity: [1.8, 0.35] as const,
+  handoffPoise: [0, 0.7] as const,
+  /** Defender awareness: how long he needs to read the handoff and chase the runner (seconds). */
+  runRead: [0.55, 0.15] as const,
+
   /** Stamina: how fast dipping drains energy. Dipping skill: how well a dip protects the flags. */
   dipDrain: [1.25, 0.75] as const,
   dipProtect: [1.3, 0.7] as const,

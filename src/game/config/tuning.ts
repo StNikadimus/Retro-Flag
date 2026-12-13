@@ -55,6 +55,28 @@ export const TUNING = {
     aimYardsPerPx: 0.17,
     snapTime: 0.28,
   },
+  handoff: {
+    /** Farthest a teammate can be from the QB to be offered a handoff (yards). */
+    maxRange: 12,
+    /** A teammate this many yards past the line of scrimmage can still come back for it. */
+    maxPastLos: 5,
+    /** The exchange starts when the runner is this close to his meeting spot beside the QB. */
+    exchangeRange: 1.1,
+    /** Meeting spot: this far beside the QB, and this far ahead of him. */
+    meetSide: 0.85,
+    meetAhead: 0.35,
+    /** Base length of the exchange (ball moving hand to hand), seconds. Scaled by QB awareness. */
+    exchangeTime: 0.3,
+    /** How fast the QB steps toward the runner while waiting. */
+    qbStepSpeed: 2.4,
+    /** The runner's speed while taking the ball: he takes it on the move, but stays beside the QB. */
+    exchangeRunSpeed: 5,
+    /** Gives up if the runner has not reached the QB after this long. */
+    approachTimeout: 2.6,
+    /** Fumbled exchange: base chance, plus up to this much with a defender on the QB. */
+    fumbleBase: 0.02,
+    fumblePressure: 0.08,
+  },
   dive: {
     /** A player dives only in the last moment: when the ball arrives within this many seconds and is just out of reach. */
     leadTime: 0.2,

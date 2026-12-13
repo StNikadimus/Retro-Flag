@@ -7,6 +7,12 @@ import { BALL_DRAW_SCALE, PLAYER_DRAW_SCALE as S, PX_PER_YARD as PY, PX_PER_YARD
 import { PIXEL_FONT, drawField } from './FieldRenderer';
 import { createPlayerAnims, generatePlaceholders } from './placeholders';
 
+/**
+ * Handoff animation slots. PLACEHOLDER: both use the existing 'catch' frames until
+ * dedicated handoff animations are drawn; change these names to use them.
+ */
+const HANDOFF_ANIM: { give: PlayerAnim; take: PlayerAnim } = { give: 'catch', take: 'catch' };
+
 /** Picks an animation from simulation state only (rendering never changes gameplay). */
 function chooseAnim(p: Player, sim: Simulation): PlayerAnim {
   if (p.action === 'celebrate') return 'celebrate';
@@ -15,6 +21,9 @@ function chooseAnim(p: Player, sim: Simulation): PlayerAnim {
   if (p.action === 'flag_pull') return 'flag_pull';
   if (p.action === 'stumble') return 'stumble';
   if (p.action === 'throw') return 'throw';
+  // Handoff: no dedicated art yet, so the QB's give and the runner's take reuse the
+  // catch frames (see HANDOFF_ANIM to point them at your own animations later).
+  if (p.action === 'handoff') return p.role === 'QB' ? HANDOFF_ANIM.give : HANDOFF_ANIM.take;
   if (p.action === 'dive') return 'dive';
   if (p.action === 'catch') return 'catch';
   // Hands up as the ball arrives (intended receiver, or a defender breaking on it).
@@ -70,6 +79,10 @@ class PlayerView {
 /** How much bigger play pop-ups are than their base size. */
 const POPUP_SCALE = 2;
 
+/** Handoff arrows: drawn above the player's head, tap radius in screen px. */
+const ARROW_LIFT = 38 * S;
+const ARROW_TAP_PX = 40;
+
 export class GameScene extends Phaser.Scene {
   private views: PlayerView[] = [];
   private ball!: Phaser.GameObjects.Sprite;
@@ -80,6 +93,8 @@ export class GameScene extends Phaser.Scene {
   private markGfx!: Phaser.GameObjects.Graphics;
   private routeGfx!: Phaser.GameObjects.Graphics;
   private heldFlag!: Phaser.GameObjects.Image;
+  private handoffGfx!: Phaser.GameObjects.Graphics;
+  private handoffLabel!: Phaser.GameObjects.Text;
   private lastSim: Simulation | null = null;
   private lastScreen = '';
   private pulledBy: number | null = null;
@@ -114,6 +129,13 @@ export class GameScene extends Phaser.Scene {
     this.ball = this.add.sprite(0, 0, 'ball', 0).setScale(BALL_DRAW_SCALE);
     this.heldFlag = this.add.image(0, 0, 'flag_home').setVisible(false).setScale(S);
     this.aimGfx = this.add.graphics().setDepth(30000);
+    this.handoffGfx = this.add.graphics().setDepth(30500);
+    this.handoffLabel = this.add
+      .text(0, 0, 'HANDOFF', { fontFamily: PIXEL_FONT, fontSize: '16px', color: '#ffffff', stroke: '#000000', strokeThickness: 5 })
+      .setOrigin(0.5, 1)
+      .setDepth(30501)
+      .setVisible(false);
+    this.controller.pickHandoffTarget = (x, y) => this.pickHandoffTarget(x, y);
 
     this.input.addPointer(2);
     const now = () => performance.now();
@@ -145,6 +167,7 @@ export class GameScene extends Phaser.Scene {
     this.syncBall(sim);
     this.syncRings(sim);
     this.drawAim();
+    this.drawHandoffArrows(sim);
     this.updateCamera(sim, dt);
   }
 
@@ -221,6 +244,21 @@ export class GameScene extends Phaser.Scene {
       case 'spin': {
         const p = at(e.playerId);
         if (p) this.popup(p.pos.x, p.pos.y, 'SPIN!', '#9fe0ff', 10);
+        break;
+      }
+      case 'handoff': {
+        const p = at(e.playerId);
+        if (p) this.popup(p.pos.x, p.pos.y, 'HANDOFF!', '#ffffff', 10);
+        break;
+      }
+      case 'handoffCancel': {
+        const p = at(e.targetId);
+        if (p) this.popup(p.pos.x, p.pos.y, 'NO HANDOFF', '#dddddd', 9);
+        break;
+      }
+      case 'fumble': {
+        const p = at(e.playerId);
+        if (p) this.popup(p.pos.x, p.pos.y, 'FUMBLE!', '#ff4f6d');
         break;
       }
       case 'touchdown': {
@@ -300,6 +338,62 @@ export class GameScene extends Phaser.Scene {
     });
     const t = prev.target;
     g.lineStyle(2, 0xffd23f, 1).strokeEllipse(t.x * PX, t.y * PY, 22, 10);
+  }
+
+  /** Arrow tip position (world px) above a handoff target. */
+  private arrowAt(p: Player): { x: number; y: number } {
+    return { x: p.pos.x * PX, y: p.pos.y * PY - ARROW_LIFT };
+  }
+
+  /**
+   * Handoff arrows over every teammate the QB can hand off to (yellow, the aim
+   * colour), in the play-diagram arrow style: dark outline, bright fill. The
+   * chosen runner's arrow turns white with a HANDOFF label until he has the ball.
+   */
+  private drawHandoffArrows(sim: Simulation): void {
+    const g = this.handoffGfx;
+    g.clear();
+    const chosen = sim.handoff ? sim.byId(sim.handoff.targetId) : null;
+    const targets = chosen ? [chosen] : this.controller.handoffTargets().map((id) => sim.byId(id)!);
+    const bob = Math.sin(this.time.now / 140) * 3;
+    for (const p of targets) {
+      const { x, y } = this.arrowAt(p);
+      const tip = y + bob;
+      const tri = (w: number, h: number, dy: number) => g.fillTriangle(x - w, tip - h + dy, x + w, tip - h + dy, x, tip + dy);
+      g.fillStyle(0x0b2a0b, 0.85);
+      tri(13, 18, 3);
+      g.fillRect(x - 6, tip - 30, 12, 15);
+      g.fillStyle(chosen ? 0xffffff : 0xffd23f, 1);
+      tri(9, 13, 0);
+      g.fillRect(x - 3, tip - 26, 6, 13);
+    }
+    this.handoffLabel.setVisible(!!chosen);
+    if (chosen) {
+      const { x, y } = this.arrowAt(chosen);
+      this.handoffLabel.setPosition(x, y - 30 + bob);
+    }
+  }
+
+  /** The handoff target whose arrow (or body) is under a tap, in screen px. */
+  private pickHandoffTarget(sx: number, sy: number): number | null {
+    const sim = this.controller.sim;
+    const ids = sim.handoff ? [sim.handoff.targetId] : this.controller.handoffTargets();
+    if (!ids.length) return null;
+    const cam = this.cameras.main;
+    const w = cam.getWorldPoint(sx, sy);
+    let best: number | null = null;
+    let bd = ARROW_TAP_PX / cam.zoom;
+    for (const id of ids) {
+      const p = sim.byId(id)!;
+      const a = this.arrowAt(p);
+      const body = { x: p.pos.x * PX, y: p.pos.y * PY - 16 * S };
+      const d = Math.min(Math.hypot(w.x - a.x, w.y - (a.y - 12)), Math.hypot(w.x - body.x, w.y - body.y));
+      if (d < bd) {
+        bd = d;
+        best = id;
+      }
+    }
+    return best;
   }
 
   /**
