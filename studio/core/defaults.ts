@@ -356,6 +356,7 @@ export function createProject(): Project {
     rosters: [],
     drafts: [],
     coaches: [],
+    plays: [],
   };
   const tpl = placeholderTemplate(p);
   p.templates.push(tpl);

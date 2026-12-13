@@ -1,3 +1,4 @@
+import { checkCustomPlay, PLAY_LIBRARY_FORMAT, PLAY_LIBRARY_PATH } from '../../src/game/customPlays';
 import { ATTR_KEYS, CAREER_CONFIG } from '../../src/game/career/config';
 import { overallFrom } from '../../src/game/career/pool';
 import { PLAYER_ANIMS, PLAYER_FRAME, PORTRAIT_SIZE, playerAssetPath, portraitAssetPath } from '../../src/game/render/assetManifest';
@@ -22,7 +23,7 @@ import type { Player, Project, Roster, Team, Uniform } from './types';
 
 export interface ExportFile {
   path: string;
-  group: 'Team sprites' | 'Player sprites' | 'Portraits' | 'Flags' | 'Team logo' | 'Data' | 'Player Library' | 'Coach Library';
+  group: 'Team sprites' | 'Player sprites' | 'Portraits' | 'Flags' | 'Team logo' | 'Data' | 'Player Library' | 'Coach Library' | 'Play library';
   preview?: ImageData;
   base64?: string;
   text?: string;
@@ -324,6 +325,13 @@ export function buildTeamLibraryExport(p: Project, players: Player[]): ExportFil
   const lib: TeamLibrary = { format: 'retro-flag-team-library', version: 1, keyColors: p.settings.keyColors, teams, looks };
   files.push({ path: TEAM_LIBRARY_PATH, group: 'Player Library', text: JSON.stringify(lib, null, 2), usedByGame: true });
   return files;
+}
+
+/** Play Maker plays for the game's playbook (plays with errors stay out; an empty list removes every custom play). */
+export function buildPlayExport(p: Project): ExportFile[] {
+  const plays = p.plays.filter((pl) => !checkCustomPlay(pl, p.plays).some((i) => i.level === 'error'));
+  const data = { format: PLAY_LIBRARY_FORMAT, version: 1, exportedAt: new Date().toISOString(), plays };
+  return [{ path: PLAY_LIBRARY_PATH, group: 'Play library', text: JSON.stringify(data, null, 2), usedByGame: true }];
 }
 
 /** Coach Library for career mode: every coach, as data. Portrait art goes in the slot the game reads (see CoachBust). */

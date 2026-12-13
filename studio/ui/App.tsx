@@ -14,6 +14,7 @@ import { PreviewTesting } from './pages/PreviewTesting';
 import { ProjectSettings } from './pages/ProjectSettings';
 import { TeamManager } from './pages/TeamManager';
 import { CoachLibrary } from './pages/CoachLibrary';
+import { PlayMaker } from './pages/PlayMaker';
 import { UniformStudio } from './pages/UniformStudio';
 import { Home } from './creator/Home';
 import { PlayerWizard } from './creator/PlayerWizard';
@@ -29,6 +30,7 @@ const NAV: { page: Page; label: string; icon: string; key: string }[] = [
   { page: 'players', label: 'Player Manager', icon: 'players', key: '5' },
   { page: 'teams', label: 'Teams & rosters', icon: 'teams', key: '6' },
   { page: 'coaches', label: 'Coach Library', icon: 'coach', key: '' },
+  { page: 'plays', label: 'Play Maker', icon: 'playbook', key: '' },
   { page: 'portraits', label: 'Portrait Studio', icon: 'portrait', key: '7' },
   { page: 'hitbox', label: 'Hitbox Editor', icon: 'hitbox', key: '8' },
   { page: 'preview', label: 'Preview & testing', icon: 'preview', key: '9' },
@@ -64,6 +66,8 @@ function PageView({ page }: { page: Page }) {
       return <PlayerManager />;
     case 'coaches':
       return <CoachLibrary />;
+    case 'plays':
+      return <PlayMaker />;
     case 'teams':
       return <TeamManager />;
     case 'portraits':

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { buildCoachExport, buildPoolExport, buildRosterExport, DEFAULT_EXPORT, draftTiersOf, type ExportFile, type ExportOptions } from '../../core/exporter';
+import { buildCoachExport, buildPlayExport, buildPoolExport, buildRosterExport, DEFAULT_EXPORT, draftTiersOf, type ExportFile, type ExportOptions } from '../../core/exporter';
 import { ATTR_KEYS } from '../../../src/game/career/config';
 import { overallFrom } from '../../../src/game/career/pool';
 import { store } from '../../core/store';
@@ -22,6 +22,7 @@ export function ExportCenter() {
   const [opts, setOpts] = useState<ExportOptions>(DEFAULT_EXPORT);
   const [pool, setPool] = useState(true);
   const [coachLib, setCoachLib] = useState(true);
+  const [playLib, setPlayLib] = useState(true);
   const [files, setFiles] = useState<ExportFile[] | null>(null);
   const [existing, setExisting] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -33,7 +34,7 @@ export function ExportCenter() {
     setBusy(true);
     setResult(null);
     try {
-      const list = [...p.rosters.filter((r) => teamIds.includes(r.id)).flatMap((r) => buildRosterExport(p, r, opts)), ...(pool ? buildPoolExport(p) : []), ...(coachLib ? buildCoachExport(p) : [])];
+      const list = [...p.rosters.filter((r) => teamIds.includes(r.id)).flatMap((r) => buildRosterExport(p, r, opts)), ...(pool ? buildPoolExport(p) : []), ...(coachLib ? buildCoachExport(p) : []), ...(playLib ? buildPlayExport(p) : [])];
       setFiles(list);
       const r = await fetch('/api/export/check', { method: 'POST', body: JSON.stringify({ paths: list.map((f) => f.path) }), headers: { 'content-type': 'application/json' } });
       if (!r.ok) throw new Error('check failed');
@@ -102,7 +103,7 @@ export function ExportCenter() {
           <h1 className="page-title">Export to RETRO FLAG</h1>
           <p className="page-sub">Writes sprite sheets, portraits, flags and team data into public/assets using the game's own file names. The game picks them up on its next reload.</p>
           <div className="btn-row">
-            <Button kind={files ? 'normal' : 'primary'} icon="preview" onClick={() => void build()} disabled={busy || (!teamIds.length && !pool && !coachLib)}>
+            <Button kind={files ? 'normal' : 'primary'} icon="preview" onClick={() => void build()} disabled={busy || (!teamIds.length && !pool && !coachLib && !playLib)}>
               {files ? 'Rebuild preview' : 'Build preview'}
             </Button>
             {files && (
@@ -192,6 +193,16 @@ export function ExportCenter() {
                 setFiles(null);
               }}
               label={`${p.coaches.filter((c) => !c.unfinished).length} coaches`}
+            />
+          </Field>
+          <Field label="Play library" tip="data/play_library.json: the plays drawn in Play Maker. The game adds them after its own plays; plays with problems stay out.">
+            <Toggle
+              value={playLib}
+              onChange={(v) => {
+                setPlayLib(v);
+                setFiles(null);
+              }}
+              label={`${p.plays.length} plays`}
             />
           </Field>
         </Section>

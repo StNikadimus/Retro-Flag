@@ -2414,3 +2414,42 @@ canvas.mirror {
   .cr-h1 { font-size: 22px; }
   .cr-intro { margin-bottom: 12px; }
 }
+
+/* Play Maker */
+.pm-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin-top: 14px; }
+.pm-card { display: flex; gap: 10px; align-items: center; padding: 6px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.pm-card:hover { background: var(--hover); }
+.pm-card.sel { border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
+.pm-card-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pm-card-text strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pm-bad { color: var(--bad); font-size: 12px; }
+.pm-mini { width: 96px; height: 66px; flex: none; border-radius: 3px; }
+.pm-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; }
+.pm-roles { display: inline-flex; gap: 4px; }
+.pm-roles button { position: relative; min-width: 38px; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); color: var(--text); font: 600 13px/1 var(--ui); cursor: pointer; box-shadow: inset 0 -3px 0 var(--role); }
+.pm-roles button:hover { background: var(--hover); }
+.pm-roles button.on { border-color: var(--role); background: color-mix(in srgb, var(--role) 18%, var(--raised)); }
+.pm-roles button em { margin-left: 4px; font-style: normal; font-size: 10px; color: var(--muted); }
+.pm-roles button:focus-visible, .pm-stars button:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+.pm-field { display: block; width: 100%; max-width: 1100px; margin-top: 8px; background: #0f1a12; border: 1px solid var(--line); border-radius: var(--radius); touch-action: none; user-select: none; }
+.pm-turf { fill: #1d3a24; }
+.pm-mini .pm-turf { fill: #1d3a24; }
+.pm-yard { stroke: rgba(255, 255, 255, 0.12); stroke-width: 0.08; pointer-events: none; }
+.pm-yard-label { fill: var(--muted); font: 0.8px var(--ui); pointer-events: none; }
+.pm-los { stroke: #5ab0ff; stroke-width: 0.16; opacity: 0.8; pointer-events: none; }
+.pm-mini .pm-los { stroke-width: 0.5; }
+.pm-flick { fill: rgba(242, 177, 52, 0.08); stroke: rgba(242, 177, 52, 0.5); stroke-width: 0.08; stroke-dasharray: 0.4 0.3; pointer-events: none; }
+.pm-route { pointer-events: none; stroke-linejoin: round; stroke-linecap: round; }
+.pm-point { fill: #0f1a12; stroke-width: 0.18; cursor: grab; }
+.pm-point:hover { fill: #2b3340; }
+.pm-point.mesh { fill: var(--amber); }
+.pm-player { cursor: grab; }
+.pm-player circle { stroke: #0f1a12; stroke-width: 0.18; }
+.pm-player.sel circle { stroke: #fff; stroke-width: 0.25; }
+.pm-player-label { fill: #0f1a12; font: 700 1.05px var(--ui); text-anchor: middle; pointer-events: none; }
+.pm-stars { display: inline-flex; gap: 2px; }
+.pm-stars button { background: none; border: 0; padding: 0 2px; font-size: 20px; line-height: 1; color: var(--line); cursor: pointer; }
+.pm-stars button.on { color: var(--amber); }
+.pm-issues { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.pm-issues .error { color: var(--bad); }
+.pm-issues .warning { color: var(--amber); }

@@ -1,3 +1,4 @@
+import { CUSTOM_PLAYS, customPlaysAt, customUnlockLevel, isCustomPlay } from '../../customPlays';
 import { ALL_COVERAGES, COACHING_CONFIG, PLAY_PROFILES, type CpuCoverage } from './config';
 import { COACH_ROLES, MAX_SPECIALTY_LEVEL, SPECIALTIES, type Coach, type CoachRole, type SpecialtyId, type Trait } from './schema';
 
@@ -120,24 +121,30 @@ export function addSpecialtyXp(c: Coach, prog: CoachProgress, id: SpecialtyId, r
 /** Offensive plays this coach knows: his style's core plays, then more as he levels up. */
 export function knownPlays(c: Coach, prog?: CoachProgress): string[] {
   const core = COACHING_CONFIG.offenseStyles[c.offenseStyle].core.filter((n) => n in PLAY_PROFILES);
-  const rest = Object.keys(PLAY_PROFILES).filter((n) => !core.includes(n));
+  const rest = Object.keys(PLAY_PROFILES).filter((n) => !core.includes(n) && !isCustomPlay(n));
   const level = prog?.level ?? L.starLevels[c.stars - 1];
   const unlocked = COACHING_CONFIG.playcalling.unlockLevels.filter((lv) => level >= lv).length;
-  return [...core, ...rest.slice(0, unlocked)];
+  // Plays drawn in the studio: unlocked by level, harder ones by better coaches.
+  return [...core, ...rest.slice(0, unlocked), ...customPlaysAt(level, ['pass'])];
 }
 /** Runs and double QB plays the coach has in his playbook: the first of his style's run book, more with more stars. */
 export function knownRunPlays(c: Coach, prog?: CoachProgress): string[] {
   const book = COACHING_CONFIG.offenseStyles[c.offenseStyle].runBook;
-  return book.slice(0, COACHING_CONFIG.playcalling.runPlaysBase + coachStars(c, prog));
+  const level = prog?.level ?? L.starLevels[c.stars - 1];
+  return [...book.slice(0, COACHING_CONFIG.playcalling.runPlaysBase + coachStars(c, prog)), ...customPlaysAt(level, ['run', 'doubleQb'])];
 }
 
 export function nextPlayUnlock(c: Coach, prog?: CoachProgress): { level: number; play: string } | null {
   const core = COACHING_CONFIG.offenseStyles[c.offenseStyle].core;
-  const rest = Object.keys(PLAY_PROFILES).filter((n) => !core.includes(n));
+  const rest = Object.keys(PLAY_PROFILES).filter((n) => !core.includes(n) && !isCustomPlay(n));
   const level = prog?.level ?? L.starLevels[c.stars - 1];
   const lv = COACHING_CONFIG.playcalling.unlockLevels.findIndex((x) => level < x);
-  if (lv < 0 || !rest[lv]) return null;
-  return { level: COACHING_CONFIG.playcalling.unlockLevels[lv], play: rest[lv] };
+  const options = lv >= 0 && rest[lv] ? [{ level: COACHING_CONFIG.playcalling.unlockLevels[lv], play: rest[lv] }] : [];
+  for (const p of CUSTOM_PLAYS) {
+    const at = customUnlockLevel(p);
+    if (at > level) options.push({ level: at, play: p.name });
+  }
+  return options.sort((a, b) => a.level - b.level)[0] ?? null;
 }
 
 export function knownCoverages(c: Coach, prog?: CoachProgress): CpuCoverage[] {

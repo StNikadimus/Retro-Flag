@@ -13,6 +13,8 @@ export interface RouteDef {
   after: 'continue' | 'sit' | 'screen';
   /** Handoff paths: the automatic flick may come once he is past this many waypoints (his jab or sink first). */
   meshAt?: number;
+  /** Drawn plays: lateral offsets are toward the bottom of the screen as drawn, never mirrored toward the middle. */
+  absolute?: boolean;
 }
 
 export const ROUTES: Record<string, RouteDef> = {
@@ -122,7 +124,7 @@ export function buildRoute(
   const waypoints = def.points.map(([f, i]) =>
     vec(
       clamp(start.x + f * dir, 1, field.length - 1),
-      clamp(start.y + i * insideSign, 1.5, field.width - 1.5),
+      clamp(start.y + i * (def.absolute ? 1 : insideSign), 1.5, field.width - 1.5),
     ),
   );
   const prev = waypoints.length > 1 ? waypoints[waypoints.length - 2] : start;

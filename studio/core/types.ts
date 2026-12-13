@@ -8,6 +8,8 @@
  * player sprite is rendered on demand from the shared base frames.
  */
 
+import type { CustomPlay } from '../../src/game/customPlays';
+
 export const SCHEMA_VERSION = 2;
 
 /** Colour slots the artist paints with. Each has a base and a shade key colour. */
@@ -349,4 +351,6 @@ export interface Project {
   drafts: Draft[];
   /** Coach Library: reusable coaches, never tied to a team or career. */
   coaches: Coach[];
+  /** Play Maker: offensive plays drawn here, added to the game's playbook. */
+  plays: CustomPlay[];
 }

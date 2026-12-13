@@ -386,6 +386,12 @@ export class GameController {
     return true;
   }
 
+  /** A hard drawn play confused someone: say who, so a broken route is not a mystery. */
+  private lostNote(sim: Simulation): string {
+    const names = sim.lostIds.map((id) => sim.players.find((p) => p.id === id)?.role ?? '?');
+    return `${names.join(' & ')} FORGOT ${names.length > 1 ? 'THEIR ROUTES' : 'HIS ROUTE'}`;
+  }
+
   snap(): boolean {
     if (this.screen !== 'presnap') return false;
     this.sim.snap();
@@ -835,7 +841,7 @@ export class GameController {
       dipping: !!c?.dipping,
       passClock,
       carrierLabel: c ? `${c.role === 'QB' ? 'QB ' : c === sim.secondQb() ? '2ND QB ' : ''}#${c.number} ${c.name.toUpperCase()}` : '',
-      passNote: this.screen === 'live' && sim.illegalPass && sim.time - sim.illegalPass.time < 2 ? sim.illegalPass.reason : null,
+      passNote: this.screen === 'live' && sim.illegalPass && sim.time - sim.illegalPass.time < 2 ? sim.illegalPass.reason : this.screen === 'live' && sim.lostIds.length && sim.time < 2.5 ? this.lostNote(sim) : null,
     });
   }
 }

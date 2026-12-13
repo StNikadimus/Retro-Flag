@@ -25,6 +25,7 @@ const P: Record<string, string> = {
   play: 'M5 3v10l8-5Z',
   pause: 'M5 3h2v10H5zM9 3h2v10H9z',
   plus: 'M8 3v10M3 8h10',
+  playbook: 'M2.5 2.5h11v11h-11zM4.5 5l2 2M6.5 5l-2 2M10 4.5a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6ZM5.5 11.5c2-.5 4-2 4.5-3.5M8.5 8l1.5 0 .1 1.5',
   copy: 'M5.5 5.5h8v8h-8zM2.5 10.5v-8h8',
   trash: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9',
   left: 'M10 3 5 8l5 5',

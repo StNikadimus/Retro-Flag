@@ -16,6 +16,7 @@ export type Page =
   | 'players'
   | 'teams'
   | 'coaches'
+  | 'plays'
   | 'portraits'
   | 'hitbox'
   | 'preview'
@@ -39,6 +40,8 @@ export interface UiState {
   selectedPlayers: string[];
   teamId: string | null;
   coachId: string | null;
+  /** The play open in the Play Maker. */
+  playId: string | null;
   uniformId: string | null;
   hairId: string | null;
   accessoryId: string | null;
@@ -84,6 +87,7 @@ function defaultUi(p: Project): UiState {
     selectedPlayers: [],
     teamId: p.teams[0]?.id ?? null,
     coachId: p.coaches?.[0]?.id ?? null,
+    playId: p.plays?.[0]?.id ?? null,
     uniformId: p.uniforms[0]?.id ?? null,
     hairId: p.hairstyles[0]?.id ?? null,
     accessoryId: p.accessories[0]?.id ?? null,
@@ -107,6 +111,7 @@ export function normalize(p: Project): Project {
   p.settings.events ??= [];
   p.palettes ??= [];
   p.coaches ??= [];
+  p.plays ??= [];
   migrateRosters(p);
   return p;
 }

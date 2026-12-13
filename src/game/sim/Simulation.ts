@@ -16,6 +16,7 @@ import {
   otherTeam,
 } from './playbook';
 import { Rng } from './rng';
+import { lostChance, loseRoute } from '../customPlays';
 import { AWAY_DEFENSE, HOME_OFFENSE, type RosterEntry } from './teams';
 import type {
   Attributes,
@@ -56,6 +57,8 @@ export class Simulation {
   readonly t = TUNING;
   readonly field: Field;
   readonly rng: Rng;
+  /** Receivers who forgot their route on this hard drawn play. */
+  readonly lostIds: number[] = [];
   readonly setup: PlaySetup;
   players: Player[] = [];
   ball: Ball;
@@ -510,6 +513,12 @@ export class Simulation {
           insideSignFor(p.alignment.y, this.field, this.setup.playCall.centerBreak),
           this.field,
         );
+        // Hard drawn plays: a receiver with low awareness may forget his route (the runner and 2nd QB always know theirs).
+        const call = this.setup.playCall;
+        if (call.difficulty && role !== call.run && role !== call.qb2 && this.rng.chance(lostChance(call.difficulty, p.attrs.awareness))) {
+          p.route = loseRoute(p.route, p.alignment, this.field.width, this.rng);
+          this.lostIds.push(p.id);
+        }
       }
     }
     const qb = this.qb()!;
