@@ -692,8 +692,9 @@ export class Simulation {
 
   /** Teammates the QB can hand off to by hand now (empty when a handoff is not allowed, or a run play's automatic handoff is on). */
   handoffTargets(): Player[] {
-    if (!this.handoffAllowed() || this.autoHandoff === 'pending') return [];
-    return this.players.filter((p) => this.canTakeHandoff(p));
+    if (!this.handoffAllowed() || this.autoHandoff === 'pending' || this.autoPitch === 'pending') return [];
+    const q2 = this.secondQb();
+    return this.players.filter((p) => p !== q2 && this.canTakeHandoff(p));
   }
 
   /**
@@ -704,6 +705,8 @@ export class Simulation {
     const qb = this.qb();
     const r = this.byId(targetId);
     if (!qb || !r || !this.handoffAllowed() || !this.canTakeHandoff(r) || this.autoHandoff === 'pending') return false;
+    // Double QB plays: the 2nd QB gets the ball by the pass back, never by a handoff.
+    if (this.autoPitch === 'pending' || r === this.secondQb()) return false;
     if (byAi ? this.controlledId === qb.id : this.controlledId !== qb.id) return false;
     this.startHandoff(qb, r, byAi);
     return true;
@@ -733,9 +736,10 @@ export class Simulation {
   }
 
   /**
-   * Double QB plays: the QB passes back to the second QB by himself once the second QB has
-   * finished his drop and is behind him (always a backward pass), for both teams. If the
-   * second QB goes down or never gets there, the QB keeps the ball and plays on.
+   * Double QB plays: the QB passes back to the second QB by himself (always a backward pass).
+   * The user's team: as soon as the second QB is behind him, so the user gets the ball quickly.
+   * The AI's team: once he has finished his drop (the AI reads the field from there).
+   * If the second QB goes down or never gets there, the QB keeps the ball and plays on.
    */
   private updateAutoPitch(): void {
     if (this.autoPitch !== 'pending' || this.phase !== 'live' || this.ball.state === 'snap') return;
@@ -750,10 +754,13 @@ export class Simulation {
       this.autoPitch = 'failed';
       return;
     }
-    const r = q2.route;
-    const dropped = !r || r.index >= r.waypoints.length;
-    const behind = (q2.pos.x - qb.pos.x) * this.field.dir(qb.team) < -0.5;
-    if (!dropped || !behind || this.time < this.t.handoff.autoPitchTime) return;
+    const behind = (q2.pos.x - qb.pos.x) * this.field.dir(qb.team) < -this.t.handoff.autoPitchBehind;
+    if (!behind || this.time < this.t.handoff.autoPitchTime) return;
+    if (qb.team !== USER_TEAM) {
+      const r = q2.route;
+      const dropped = !r || r.index >= r.waypoints.length;
+      if (!dropped || this.time < this.t.handoff.aiAutoPitchTime) return;
+    }
     const tgt = this.pitchPoint(q2);
     if (this.passLegality(tgt, qb).forward) return;
     if (this.tryRelease(tgt, qb)) this.autoPitch = 'done';

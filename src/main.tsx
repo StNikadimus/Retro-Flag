@@ -6,6 +6,10 @@ import { discoverAssets } from './game/render/assetDiscovery';
 import { careerStore } from './ui/career/careerStore';
 import { Overlay } from './ui/Overlay';
 import { PhaserHost } from './ui/PhaserHost';
+import { startViewport } from './ui/viewport';
+
+// The visible screen size drives the whole UI (see viewport.ts).
+startViewport();
 
 async function boot() {
   // Make sure the pixel font is ready before Phaser renders text with it.

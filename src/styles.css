@@ -19,7 +19,8 @@ body,
 #root {
   margin: 0;
   width: 100%;
-  height: 100%;
+  /* The visible height (browser bars, rotation), measured by viewport.ts; 100% until it runs. */
+  height: var(--app-h, 100%);
   overflow: hidden;
   background: #1b3a1a;
   overscroll-behavior: none;
@@ -31,7 +32,10 @@ body,
 
 .app {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: var(--app-w, 100%);
+  height: var(--app-h, 100%);
   font-family: var(--font);
   color: var(--paper);
 }
@@ -160,7 +164,7 @@ body,
   background: var(--ink);
   border: 3px solid var(--gold);
   box-shadow: 0 4px 0 #000;
-  max-height: 62vh;
+  max-height: calc(var(--vh, 1vh) * 62);
   overflow-y: auto;
   white-space: nowrap;
 }
@@ -413,6 +417,7 @@ body,
   .rotate-sub {
     font-size: 11px;
     color: #9ab;
+    line-height: 1.6;
   }
 }
 
@@ -437,11 +442,11 @@ body,
   pointer-events: auto;
   display: flex;
   flex-direction: column;
-  gap: 1.6vh;
-  padding: max(1.6vh, env(safe-area-inset-top)) max(3vw, env(safe-area-inset-right)) max(1.6vh, env(safe-area-inset-bottom))
+  gap: calc(var(--vh, 1vh) * 1.6);
+  padding: max(calc(var(--vh, 1vh) * 1.6), env(safe-area-inset-top)) max(3vw, env(safe-area-inset-right)) max(calc(var(--vh, 1vh) * 1.6), env(safe-area-inset-bottom))
     max(3vw, env(safe-area-inset-left));
   background: var(--mm-bg);
-  font-size: clamp(10px, 3.6vh, 17px);
+  font-size: clamp(10px, calc(var(--vh, 1vh) * 3.6), 17px);
   animation: mm-in 0.35s ease-out;
   transition: opacity 0.35s ease, transform 0.35s ease;
 }
@@ -471,9 +476,10 @@ body,
 .mm-chip {
   min-width: 15%;
   text-align: center;
-  padding: 0.6vh 10px;
+  padding: calc(var(--vh, 1vh) * 0.6) 10px;
   border: 3px solid var(--mm-line);
   border-radius: 6px;
+  background: none;
   font-size: 0.85em;
 }
 .mm-chip .ms-dot {
@@ -516,7 +522,7 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 1.6vh 2.4%;
+  padding: calc(var(--vh, 1vh) * 1.6) 2.4%;
   background: var(--home);
   color: var(--ink);
   border-bottom: 4px solid #8f3d0f;
@@ -535,7 +541,7 @@ body,
   opacity: 0.75;
 }
 .ms-name {
-  margin: 0.7vh 0;
+  margin: calc(var(--vh, 1vh) * 0.7) 0;
   font-size: 1.05em;
   line-height: 1.3;
   color: #fff;
@@ -548,7 +554,7 @@ body,
   display: flex;
   align-items: center;
   gap: 0.6em;
-  margin: 0.7vh 0;
+  margin: calc(var(--vh, 1vh) * 0.7) 0;
   font-size: 1.3em;
   color: #fff;
   text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.45);
@@ -833,7 +839,7 @@ body,
   z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: 1.2vh;
+  gap: calc(var(--vh, 1vh) * 1.2);
   padding: inherit;
   background: var(--mm-bg);
   animation: mm-in 0.25s ease-out;
@@ -841,7 +847,7 @@ body,
 .rs-sub {
   text-align: center;
   font-size: 0.85em;
-  margin-top: -0.6vh;
+  margin-top: calc(var(--vh, 1vh) * -0.6);
 }
 .rs-grid {
   flex: 1;
@@ -1050,7 +1056,7 @@ body,
   --competitive: #4fd1d1;
   --development: #e8702a;
   --starter: #a9d8b4;
-  gap: 1.1vh;
+  gap: calc(var(--vh, 1vh) * 1.1);
 }
 .career select,
 .career input {
@@ -1080,7 +1086,7 @@ body,
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 1.1vh;
+  gap: calc(var(--vh, 1vh) * 1.1);
 }
 .cr-center {
   flex: 1;
@@ -1089,7 +1095,7 @@ body,
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2vh;
+  gap: calc(var(--vh, 1vh) * 2);
 }
 .cr-top {
   display: grid;
@@ -1097,7 +1103,7 @@ body,
   align-items: center;
 }
 .cr-top-side.right { justify-self: end; }
-.cr-top .mm-chip { min-width: 0; padding: 0.6vh 0.8em; background: none; }
+.cr-top .mm-chip { min-width: 0; padding: calc(var(--vh, 1vh) * 0.6) 0.8em; background: none; }
 .cr-title {
   margin: 0;
   display: flex;
@@ -1239,13 +1245,13 @@ body,
 .stage-pill.past { opacity: 0.85; }
 @keyframes stage-on { from { transform: scale(1.25); } }
 .draft-mid { flex: 1; min-height: 0; display: flex; align-items: center; gap: 1.2%; }
-.draft-grid { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.2vh 1.6%; align-content: center; height: 100%; }
+.draft-grid { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(var(--vh, 1vh) * 1.2) 1.6%; align-content: center; height: 100%; }
 .draft-grid .ccard { max-height: 100%; }
 .draft-grid .ccard-top .portrait { max-width: 46%; }
 .pager { background: none; border: none; font-size: 1.4em; padding: 0.3em; }
 .pager:disabled { visibility: hidden; }
 .draft-empty { flex: 1; text-align: center; font-size: 0.85em; line-height: 1.8; opacity: 0.85; padding: 0 10%; }
-.draft-page { text-align: center; font-size: 0.8em; min-height: 1em; margin-top: -0.6vh; }
+.draft-page { text-align: center; font-size: 0.8em; min-height: 1em; margin-top: calc(var(--vh, 1vh) * -0.6); }
 .draft-bottom { display: flex; align-items: stretch; gap: 1.6%; }
 .draft-bottom .mm-btn { width: 20%; }
 .draft-picks { flex: 0 0 16%; text-align: center; padding-top: 1.1em; }
@@ -1541,11 +1547,11 @@ body,
 .crep-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- SAVE SELECTOR (first screen at every launch) ---------- */
-.mainmenu.saves { justify-content: center; gap: 2.2vh; }
+.mainmenu.saves { justify-content: center; gap: calc(var(--vh, 1vh) * 2.2); }
 .saves-title { justify-content: center; font-size: 1.8em; }
 .saves-star { color: var(--gold); font-size: 0.8em; }
 .saves-body { display: flex; align-items: center; gap: 2.5%; min-height: 0; }
-.saves-panel { flex: 1; display: flex; flex-direction: column; gap: 1.6vh; padding: 1.4em 1em 1em; min-width: 0; }
+.saves-panel { flex: 1; display: flex; flex-direction: column; gap: calc(var(--vh, 1vh) * 1.6); padding: 1.4em 1em 1em; min-width: 0; }
 .save-row { display: flex; align-items: stretch; gap: 1.4%; }
 .save-del { flex: 0 0 auto; width: 3.2em; font-size: 0.8em; background: none; border: 3px solid var(--mm-line); border-radius: 6px; }
 .save-del:disabled { opacity: 0.25; cursor: default; }
@@ -1565,7 +1571,7 @@ body,
 .save-confirm p { margin: 0.3em 0; line-height: 1.6; }
 .save-confirm-btns { display: flex; gap: 1em; justify-content: center; }
 .save-confirm-btns .mm-btn { width: auto; padding: 0 2em; min-height: 3em; }
-.new-staff-foot { display: flex; align-items: center; justify-content: space-between; gap: 1em; padding-top: 1vh; }
+.new-staff-foot { display: flex; align-items: center; justify-content: space-between; gap: 1em; padding-top: calc(var(--vh, 1vh) * 1); }
 /* Staff cards: keep the HC/OC/DC box labels visible (they sit on the border, outside the card). */
 .staff-row { padding-top: 0.7em; }
 .staff-card { overflow: visible; }
@@ -1666,7 +1672,7 @@ body,
 /* ---------- Pre-game screen: both teams in their kits ---------- */
 .pg-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr minmax(10em, 0.8fr) 1fr; align-items: center; gap: 1em; }
 .pg-col { display: flex; flex-direction: column; align-items: center; gap: 0.6em; min-width: 0; }
-.pg-fig { position: relative; height: 38vh; aspect-ratio: 24 / 32; display: flex; justify-content: center; }
+.pg-fig { position: relative; height: calc(var(--vh, 1vh) * 38); aspect-ratio: 24 / 32; display: flex; justify-content: center; }
 .pg-fig canvas { position: relative; z-index: 1; width: 100%; height: 100%; image-rendering: pixelated; }
 .pg-fig canvas.flip { transform: scaleX(-1); }
 .pg-ground { position: absolute; bottom: -0.2em; left: -12%; right: -12%; height: 9%; background: rgba(0, 0, 0, 0.28); }
@@ -1686,3 +1692,51 @@ body,
 .pg-venue { text-align: center; font-size: 0.8em; opacity: 0.75; line-height: 1.4; }
 .pg-buttons { justify-content: flex-end; }
 .pg-buttons .mm-btn { width: auto; padding: 0 2.4em; }
+
+/* =====================================================================================
+   Responsive layer. viewport.ts measures the VISIBLE screen (browser bars, rotation, safe
+   areas stay with env()) and sets --vh / --app-h and the size classes used below:
+   vp-short (< 400px tall), vp-tiny (< 330px tall), vp-narrow (< 640px wide), vp-portrait.
+   Rule of thumb: on small screens, content keeps a usable size and the area scrolls,
+   instead of being squeezed until text or buttons disappear. Desktop is untouched.
+   ===================================================================================== */
+
+/* Draft: cards keep their natural size; the card area scrolls between the header and the bottom bar. */
+.vp-short .draft-grid { align-content: start; grid-auto-rows: max-content; overflow-y: auto; overflow-x: hidden; touch-action: pan-y; padding: 4px 2px; }
+.vp-short .draft-grid .ccard { max-height: none; }
+.vp-short .draft-grid .ccard-top .portrait { max-width: 36%; }
+
+/* Buttons sized in % of their row never get narrower than their longest word (narrow phones);
+   the boxes next to them give up the space instead. No effect where the % width is wider. */
+.mm-btn { min-width: min-content; }
+/* Comfortable touch targets for the small header chips on short screens. */
+.vp-short .mm-chip { min-height: 24px; }
+
+/* Last resort for every career screen and menu: if something still does not fit, the screen
+   scrolls rather than hiding it (on desktop nothing overflows, so nothing changes). */
+.cr-screen, .mainmenu { overflow-y: auto; overflow-x: hidden; touch-action: pan-y; }
+.cr-screen > *, .mainmenu > * { flex-shrink: 0; }
+.cr-screen > [class*='mid'], .cr-screen > .ros-list, .cr-screen > .rep-scroll, .mainmenu > .cr-screen { flex-shrink: 1; }
+/* Centred content: never squeezed below its own height, and when it does not fit it starts at the
+   top (safe center) so the screen can scroll to all of it, instead of spilling over the header. */
+.cr-center { justify-content: safe center; }
+.cr-screen > .cr-center { min-height: fit-content; }
+
+/* Player and coach profiles: each side column scrolls on its own on short screens. */
+.vp-short .prof-left, .vp-short .prof-right { min-height: 0; overflow-y: auto; overflow-x: hidden; touch-action: pan-y; }
+.vp-short .prof-left .portrait, .vp-short .prof-left canvas { max-height: calc(var(--vh, 1vh) * 34); width: auto; }
+
+/* Small tap targets get a comfortable minimum on short screens. */
+.vp-short .up-btn { min-width: 24px; min-height: 22px; }
+.vp-short .lesson-btn { padding: 4px 0; }
+.vp-short .attr { min-height: 22px; }
+/* A level bar that does not fit next to its numbers wraps under them. */
+.vp-short .xp { flex-wrap: wrap; }
+
+/* In-game HUD: sized in px for a typical phone; on smaller phones every HUD piece scales down
+   together (--hud-scale, 0.75..1) so it keeps its share of the screen. 1 on desktop. */
+.topbar, .prompt, .playbar, .passclock, .pass-note, .dip-meter, .carrier, .tut, .card-wrap {
+  zoom: var(--hud-scale, 1);
+}
+/* The play picker may use the free height above the play bar (its px sizes are already zoomed). */
+.vp-short .play-pick { max-height: calc(var(--vh, 1vh) * 70 / var(--hud-scale, 1)); }

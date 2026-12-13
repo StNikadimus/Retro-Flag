@@ -75,15 +75,17 @@ describe('double QB', () => {
     const q2 = sim.secondQb()!;
     const qb = sim.qb()!;
     let last = { ...q2.pos };
-    for (let i = 0; i < 1.4 / DT; i++) {
+    for (let i = 0; i < 1.4 / DT && sim.passes.length === 0; i++) {
       sim.step(DT);
       expect(Math.hypot(q2.pos.x - last.x, q2.pos.y - last.y)).toBeLessThan(0.3);
       last = { ...q2.pos };
     }
+    // The pass back goes once he is behind the QB.
+    expect(sim.passes).toHaveLength(1);
     expect(q2.pos.x).toBeLessThan(qb.pos.x);
   });
 
-  it('the QB passes back to the second QB by himself once he has dropped: he catches it, keeps passing options and the user controls him', () => {
+  it('the QB passes back to the second QB by himself once he is behind him: he catches it, keeps passing options and the user controls him', () => {
     const sim = toSecondQb();
     const q2 = sim.secondQb()!;
     expect(sim.passes[0].passerId).toBe(sim.qb()!.id);
@@ -98,6 +100,42 @@ describe('double QB', () => {
     const far = sim.clampAim({ x: q2.pos.x + 60, y: q2.pos.y });
     q2.attrs.throwPower = 0;
     expect(sim.clampAim({ x: q2.pos.x + 60, y: q2.pos.y }).x).toBeLessThan(far.x);
+  });
+
+  it('the pass back goes almost as soon as the second QB is behind the QB (no waiting for the full drop)', () => {
+    for (const name of ['DOUBLE QB', 'DOUBLE QB WIDE']) {
+      const sim = simFor(name);
+      snapped(sim);
+      clearDefense(sim);
+      const qb = sim.qb()!;
+      const q2 = sim.secondQb()!;
+      const d = sim.field.dir(qb.team);
+      let behindAt: number | null = null;
+      until(sim, 3, () => {
+        if (behindAt === null && (q2.pos.x - qb.pos.x) * d < -0.6) behindAt = sim.time;
+        return sim.passes.length > 0;
+      });
+      expect(sim.passes).toHaveLength(1);
+      expect(sim.passes[0].forward).toBe(false);
+      expect(behindAt).not.toBeNull();
+      expect(sim.time - behindAt!).toBeLessThan(0.2);
+      expect(sim.time).toBeLessThan(1);
+    }
+  });
+
+  it('tapping the second QB never starts a handoff to him: the play stays a double QB pass back', () => {
+    const sim = simFor('DOUBLE QB');
+    snapped(sim);
+    clearDefense(sim);
+    const q2 = sim.secondQb()!;
+    sim.controlledId = sim.qb()!.id;
+    expect(sim.handoffTargets()).not.toContain(q2);
+    expect(sim.requestHandoff(q2.id)).toBe(false);
+    expect(sim.handoff).toBeNull();
+    q2.attrs.catching = 1;
+    until(sim, 3, () => sim.carrier() === q2);
+    expect(sim.autoPitch).toBe('done');
+    expect(sim.carrier()).toBe(q2);
   });
 
   it('the second QB throws a legal forward pass to a receiver', () => {

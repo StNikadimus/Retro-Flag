@@ -54,11 +54,26 @@ function addStrip(scene: Phaser.Scene, key: string, fw: number, frames: number, 
  * A player's own look (hair, skin, accessories, build) in a kit: the exported
  * sheet recoloured. Returns the texture prefix, or null without a sheet.
  */
-export async function lookTextures(scene: Phaser.Scene, lib: TeamLibrary, playerId: string, kit: LibKit): Promise<string | null> {
+export function lookTextures(scene: Phaser.Scene, lib: TeamLibrary, playerId: string, kit: LibKit): Promise<string | null> {
   const look = lib.looks[playerId];
-  if (!look) return null;
+  if (!look) return Promise.resolve(null);
   const prefix = `look_${playerId}_${kit.id}`;
-  if (scene.textures.exists(`${prefix}_idle`)) return prefix;
+  if (scene.textures.exists(`${prefix}_idle`)) return Promise.resolve(prefix);
+  // One build per look at a time: a second request while the sheet loads waits for the first.
+  // (Building twice replaced the textures under the animations the first build had made,
+  // and the next time one of them played the game loop crashed and the field went black.)
+  const key = `${prefix}@${scene.sys.settings.key}`;
+  let job = building.get(key);
+  if (!job) {
+    job = buildLook(scene, lib, look, prefix, kit).finally(() => building.delete(key));
+    building.set(key, job);
+  }
+  return job;
+}
+
+const building = new Map<string, Promise<string | null>>();
+
+async function buildLook(scene: Phaser.Scene, lib: TeamLibrary, look: TeamLibrary['looks'][string], prefix: string, kit: LibKit): Promise<string | null> {
   const img = await loadImage(look.sheet);
   if (!img || !scene.sys?.textures) return null;
   const cv = document.createElement('canvas');

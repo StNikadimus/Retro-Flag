@@ -84,8 +84,12 @@ export const TUNING = {
     exchangeRunSpeed: 5,
     /** Run plays: no handoff by this many seconds after the snap means it failed (the QB plays on). */
     autoGiveUp: 3.2,
-    /** Double QB plays: the QB passes back to the second QB no sooner than this after the snap (he has settled from his drop). */
-    autoPitchTime: 1.4,
+    /** Double QB plays: the QB passes back to the second QB once he is this many yards behind him... */
+    autoPitchBehind: 0.6,
+    /** ...and no sooner than this after the snap (the QB has the ball in his hands). */
+    autoPitchTime: 0.25,
+    /** The AI's double QB plays: after the second QB's full drop, and no sooner than this. */
+    aiAutoPitchTime: 1.4,
     /** Gives up if the runner has not reached the QB after this long. */
     approachTimeout: 2.6,
     /** Fumbled exchange: base chance, plus up to this much with a defender on the QB. */

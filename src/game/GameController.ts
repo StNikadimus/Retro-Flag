@@ -314,6 +314,9 @@ export class GameController {
   tapArrow(targetId: number): boolean {
     const sim = this.sim;
     if (this.screen !== 'live') return false;
+    // Double QB play: tapping the 2nd QB before the pass back is the pass back itself (it goes
+    // the moment he is behind the QB), never a handoff to him.
+    if (sim.autoPitch === 'pending' && sim.secondQb()?.id === targetId) return true;
     if (!sim.handoff && sim.pitchTargets().some((r) => r.id === targetId)) {
       const ok = sim.requestPitch(targetId);
       this.aim = null;
