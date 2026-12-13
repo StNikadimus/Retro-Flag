@@ -67,6 +67,8 @@ export class Match {
   playCount = 0;
   /** Opponent name used in drive summaries (career games set their own). */
   awayName = TEAMS.away.name;
+  /** Home has the ball first in the first half (coin toss); the other team starts the second half. */
+  homeBallFirst = true;
 
   constructor(
     readonly rules: RulesConfig,
@@ -90,15 +92,24 @@ export class Match {
 
   startConversion(opt: ConversionOption): void {
     this.conversion = opt;
-    this.los = this.field.attackGoal('home') - opt.distance;
+    this.los = this.field.attackGoal('home') - this.field.dir('home') * opt.distance;
     this.lineToGain = this.field.attackGoal('home');
     this.down = 1;
   }
 
-  /** After halftime: the first period of the second half. */
+  /** The coin toss result: who has the ball first and which way home attacks in the first half. */
+  setKickoff(homeBallFirst: boolean, homeDir: 1 | -1): void {
+    this.homeBallFirst = homeBallFirst;
+    this.field.homeDir = homeDir;
+    this.startHomeDrive();
+  }
+
+  /** After halftime: the first period of the second half. The teams switch ends. */
   startSecondHalf(): void {
     this.half = this.rules.halftimeAfter + 1;
     this.clock = this.rules.periodLengthSeconds;
+    this.field.homeDir = this.field.homeDir === 1 ? -1 : 1;
+    this.startHomeDrive();
   }
 
   /** True when the game stops after period `q` (halftime or the end). */
@@ -157,6 +168,7 @@ export class Match {
       isConversion: this.conversion !== null,
       seed,
       down: this.down,
+      homeDir: this.field.homeDir,
     };
   }
 
@@ -164,7 +176,7 @@ export class Match {
     if (this.conversion) return `${this.conversion.points}-PT TRY`;
     const goal = this.field.attackGoal('home');
     if (this.lineToGain === goal) return `${ordinal(this.down)} & GOAL`;
-    const yards = Math.max(1, Math.ceil(this.lineToGain - this.los));
+    const yards = Math.max(1, Math.ceil((this.lineToGain - this.los) * this.field.dir('home')));
     return `${ordinal(this.down)} & ${yards}`;
   }
 
@@ -219,7 +231,10 @@ export class Match {
       return this.finish({ title: 'SAFETY!', detail: `Defense +${rules.safetyPoints}`, tone: 'bad', next: 'cpuDrive' });
     }
     const gained = Math.round((spot - this.los) * d);
-    const newLos = clamp(spot, f.ownGoal('home') + 0.5, f.attackGoal('home') - 1);
+    // Inside the field: at least half a yard out of your own end zone, a yard short of the goal.
+    const a = f.ownGoal('home') + d * 0.5;
+    const b = f.attackGoal('home') - d * 1;
+    const newLos = clamp(spot, Math.min(a, b), Math.max(a, b));
     let title = this.kindTitle(r, gained);
     let detail = this.detailText(r, gained);
     let tone: Tone = r.kind === 'fumble' ? 'bad' : gained > 0 && !stopped ? 'good' : r.kind === 'sack' ? 'bad' : 'neutral';

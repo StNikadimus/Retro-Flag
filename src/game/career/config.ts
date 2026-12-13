@@ -105,14 +105,16 @@ export const CAREER_CONFIG = {
   },
 
   draft: {
+    /** Picks per draft, used in any stage. Each player traded from the roster during the draft adds one. */
+    picks: 1,
     /**
      * Stages in order. A player goes to the first stage whose rating range holds
      * his overall. `poolSize` caps how many players a stage shows, best first.
      */
     stages: [
-      { id: 'elite', name: 'Elite players', blurb: 'The best players available. Highest ratings and the biggest salaries.', minOverall: 72, maxOverall: 99, poolSize: 12, picks: 1 },
-      { id: 'competitive', name: 'Competitive players', blurb: 'Solid starters at fair salaries. Look for the strengths your roster lacks.', minOverall: 58, maxOverall: 71, poolSize: 12, picks: 2 },
-      { id: 'development', name: 'Development players', blurb: 'Cheap players with room to grow. Check how high each one can go.', minOverall: 1, maxOverall: 57, poolSize: 12, picks: 2 },
+      { id: 'elite', name: 'Elite players', blurb: 'The best players available. Highest ratings and the biggest salaries.', minOverall: 72, maxOverall: 99, poolSize: 12 },
+      { id: 'competitive', name: 'Competitive players', blurb: 'Solid starters at fair salaries. Look for the strengths your roster lacks.', minOverall: 58, maxOverall: 71, poolSize: 12 },
+      { id: 'development', name: 'Development players', blurb: 'Cheap players with room to grow. Check how high each one can go.', minOverall: 1, maxOverall: 57, poolSize: 12 },
     ],
     /**
      * Pick order inside each stage. 'you' is the user; other entries are league

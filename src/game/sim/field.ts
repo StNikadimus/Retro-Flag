@@ -4,7 +4,8 @@ import type { TeamSide } from './types';
 /**
  * Field geometry. World x runs from 0 (back of the home end zone) to `length`
  * (back of the away end zone). World y runs from 0 (top sideline on screen) to `width`.
- * Home attacks toward +x.
+ * Home attacks toward +x when `homeDir` is 1 and toward -x when it is -1 (the teams
+ * switch ends at halftime, and the coin toss can start a game either way).
  */
 export class Field {
   readonly width: number;
@@ -12,6 +13,8 @@ export class Field {
   readonly playLength: number;
   readonly length: number;
   readonly noRunDepth: number;
+  /** The direction home attacks in world x. */
+  homeDir: 1 | -1 = 1;
 
   constructor(r: RulesConfig) {
     this.width = r.fieldWidth;
@@ -25,13 +28,13 @@ export class Field {
     return this.endZone + this.playLength / 2;
   }
   dir(team: TeamSide): 1 | -1 {
-    return team === 'home' ? 1 : -1;
+    return team === 'home' ? this.homeDir : this.homeDir === 1 ? -1 : 1;
   }
   attackGoal(team: TeamSide): number {
-    return team === 'home' ? this.endZone + this.playLength : this.endZone;
+    return this.dir(team) > 0 ? this.endZone + this.playLength : this.endZone;
   }
   ownGoal(team: TeamSide): number {
-    return team === 'home' ? this.endZone : this.endZone + this.playLength;
+    return this.dir(team) > 0 ? this.endZone : this.endZone + this.playLength;
   }
   toWorldX(team: TeamSide, yardsFromOwnGoal: number): number {
     return this.ownGoal(team) + this.dir(team) * yardsFromOwnGoal;

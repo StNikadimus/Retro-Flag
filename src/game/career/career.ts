@@ -143,6 +143,24 @@ export function simOffense(c: Career, pool: PlayerPool): { entries: RosterEntry<
 }
 
 /**
+ * The second-best quarterback on the roster (bench included), for double QB plays: everyone but
+ * the lineup's QB, ranked by passing (throwing and arm), with players listed at QB ahead.
+ * He plays the 2ND QB spot at his QB rating. Null when nobody else is on the roster.
+ */
+export function secondQbEntry(c: Career, pool: PlayerPool): RosterEntry<OffenseRole> | null {
+  const qb = c.lineup.QB;
+  const score = (p: PoolPlayer) => {
+    const v = attrValues(p, c.progress[p.id]);
+    return (v.throwing + v.throwPower) / 2 + ((p.positions ?? [p.position]).includes('QB') ? 15 : 0);
+  };
+  const best = ownedPlayers(c, pool)
+    .filter((p) => p.id !== qb)
+    .sort((a, b) => score(b) - score(a))[0];
+  if (!best) return null;
+  return { role: 'Y', look: best.id, number: best.number, name: fieldName(best), attrs: toSimAttributes(fittedValues(attrValues(best, c.progress[best.id]), fitFactor(roleFitIndex(best, 'QB')))) };
+}
+
+/**
  * Five free players from the library. They come from below the elite range so
  * the best players stay in the draft, and the first pick is a quarterback when
  * one exists. Never invents players: with fewer eligible, fewer are given.

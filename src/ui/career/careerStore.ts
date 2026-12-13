@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { CareerGameSetup, GameController } from '../../game/GameController';
-import { attrValue, autoLineup, newCareer, opponentDefense, reconcile, simOffense, trainingDefense } from '../../game/career/career';
+import { attrValue, autoLineup, newCareer, opponentDefense, reconcile, secondQbEntry, simOffense, trainingDefense } from '../../game/career/career';
 import { CAREER_CONFIG } from '../../game/career/config';
 import { introLeague, nextOpponent } from '../../game/career/league';
 import { loadPool, type PlayerPool } from '../../game/career/pool';
@@ -190,7 +190,15 @@ class CareerStore {
       const p = pool.players.find((x) => x.id === id)!;
       weights[id] = Math.pow(attrValue(p, c.progress[id], 'flagPulling') / 50, 2);
     }
-    return { offense: off.entries, defense: opponentDefense(away.strength, pool, c.roster, away.name), roleToId: off.roleToId, defenseWeights: weights, home: { name: c.teamName, abbr: c.teamAbbr }, away };
+    return {
+      offense: off.entries,
+      qb2: secondQbEntry(c, pool) ?? undefined,
+      defense: opponentDefense(away.strength, pool, c.roster, away.name),
+      roleToId: off.roleToId,
+      defenseWeights: weights,
+      home: { name: c.teamName, abbr: c.teamAbbr },
+      away,
+    };
   }
 
   /** The match's coaching: your OC and DC (if hired) and the opponent's coach. */
@@ -243,7 +251,7 @@ class CareerStore {
     s.defense = trainingDefense(pool, career.roster);
     if (career.stage === 'starters') this.commit({ ...career, stage: 'tutorial' });
     void this.matchLooks(career, s.away).then((looks) => {
-      s.looks = looks;
+      s.looks = { ...looks, extraHome: s.qb2?.look ? [s.qb2.look] : undefined };
       c.startTutorial(s, only);
     });
   }
@@ -267,6 +275,8 @@ class CareerStore {
     s.coaching = this.coaching(career, pool, opp);
     if (kits.home && kits.home !== career.kit) this.commit({ ...career, kit: kits.home });
     s.looks = await this.matchLooks(career, opp, kits);
+    // The 2ND QB may come off the bench for double QB plays: load his look too.
+    if (s.qb2?.look) s.looks = { ...s.looks, extraHome: [s.qb2.look] };
     this.go({ kind: 'main' });
     c.startCareerGame(s);
   }

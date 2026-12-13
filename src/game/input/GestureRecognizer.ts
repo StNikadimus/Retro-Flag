@@ -78,6 +78,8 @@ export class GestureRecognizer {
   private primary: Touch | null = null;
   private secondary: Touch | null = null;
   private dipSteering = false;
+  /** Screen direction your offense attacks (1 = right). A forward swipe goes this way. */
+  attackSign: 1 | -1 = 1;
 
   constructor(
     private readonly emit: (e: GestureEvent) => void,
@@ -224,7 +226,7 @@ export class GestureRecognizer {
   }
 
   private classifySwipe(touch: Touch, t: number, allowTap: boolean): void {
-    const dx = (touch.x - touch.sx) * this.cfg.forwardSign;
+    const dx = (touch.x - touch.sx) * this.cfg.forwardSign * this.attackSign;
     const dy = touch.y - touch.sy;
     const d = Math.hypot(dx, dy);
     const el = t - touch.st;

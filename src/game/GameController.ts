@@ -9,16 +9,18 @@ import { ALL_CALLS, PLAY_CALLS, RUN_CALLS, defenseLabel, pickPlayCall, playKind 
 import { Rng } from './sim/rng';
 import { Simulation } from './sim/Simulation';
 import { TEAMS, type RosterEntry } from './sim/teams';
-import type { DefenseRole, OffenseRole, SimEvent } from './sim/types';
+import type { DefenseRole, OffenseRole, PlayCall, SimEvent } from './sim/types';
 import { MatchStatsTracker, type PlayerStats } from './career/stats';
 import { LESSONS, Tutorial } from './career/tutorial';
 import type { CoachingLog, MatchCoaching, PlayContext } from './career/coaching/playcalling';
-import { Store, type GameMode, type Screen } from '../ui/store';
+import { Store, type CoinSide, type CoinToss, type GameMode, type Screen } from '../ui/store';
 import type { MatchLooks } from './render/looks';
 
 /** A career game or the tutorial: the user's lineup, team names and opponent strength. */
 export interface CareerGameSetup {
   offense: RosterEntry<OffenseRole>[];
+  /** The roster's second-best quarterback: he plays the 2ND QB spot on double QB plays. */
+  qb2?: RosterEntry<OffenseRole>;
   /** Opponent defense; the built-in defense when missing. */
   defense?: RosterEntry<DefenseRole>[];
   /** Lineup role -> library player id. */
@@ -119,6 +121,7 @@ export class GameController {
       tutorial: null,
       tutorialReplay: false,
       coachNote: null,
+      coin: null,
     });
     this.pushHud();
   }
@@ -145,7 +148,51 @@ export class GameController {
     this.fatigue.clear();
     this.fatigueHalf = 1;
     this.outcome = null;
-    this.startPlay();
+    // The tutorial starts at once; real games start with the coin toss.
+    if (this.mode === 'tutorial') {
+      this.startPlay();
+      return;
+    }
+    this.coin = null;
+    this.store.set({ coin: null });
+    this.gestures.reset();
+    this.aim = null;
+    this.gestures.attackSign = 1;
+    // Players line up behind the coin toss card (no play is called yet).
+    this.sim = new Simulation(this.rules, this.match.setupFor(ALL_CALLS[0], this.rng.int(1e9)), 1, { offense: this.careerGame?.offense, defense: this.careerGame?.defense });
+    this.setScreen('coinToss');
+  }
+
+  private coin: CoinToss | null = null;
+
+  /** Coin toss: you call heads or tails; the coin is decided at once (the UI animates the spin). */
+  callCoin(call: CoinSide): void {
+    if (this.screen !== 'coinToss' || this.coin) return;
+    const result: CoinSide = this.rng.chance(0.5) ? 'heads' : 'tails';
+    this.coin = {
+      call,
+      result,
+      won: result === call,
+      // When you lose, the opponent decides who has the ball first (usually takes it).
+      cpuBallFirst: this.rng.chance(0.6),
+      // When you win, the opponent picks the ends.
+      cpuDir: this.rng.chance(0.5) ? 1 : -1,
+    };
+    this.store.set({ coin: { ...this.coin } });
+  }
+
+  /** The toss winner's choice: yours (ball in the 1st or 2nd half) when you won, the end you attack first when you lost. */
+  decideCoin(choice: { ballFirst?: boolean; dir?: 1 | -1 }): void {
+    const c = this.coin;
+    if (this.screen !== 'coinToss' || !c) return;
+    const homeBallFirst = c.won ? choice.ballFirst : !c.cpuBallFirst;
+    const homeDir = c.won ? c.cpuDir : choice.dir;
+    if (homeBallFirst === undefined || homeDir === undefined) return;
+    this.match.setKickoff(homeBallFirst, homeDir);
+    this.coin = null;
+    this.store.set({ coin: null });
+    if (homeBallFirst) this.startPlay();
+    else this.runCpuDrive();
   }
 
   /** Exhibition game with the built-in teams (the main menu's PLAY). */
@@ -270,6 +317,8 @@ export class GameController {
   selectPlay(i: number): boolean {
     if (this.screen !== 'presnap' || this.sim.phase !== 'presnap' || !this.playAllowed(i) || this.tutorial?.lesson?.play) return false;
     this.selectedPlay = clamp(i, 0, ALL_CALLS.length - 1);
+    const off = this.tired('home', this.offenseFor(ALL_CALLS[this.selectedPlay]));
+    if (off) this.sim.setOffense(off);
     this.sim.setPlayCall(ALL_CALLS[this.selectedPlay]);
     this.userPicked = playKind(ALL_CALLS[this.selectedPlay]);
     this.activeCoaching()?.userCalled();
@@ -367,8 +416,10 @@ export class GameController {
   /** Continue from the CPU drive summary or halftime. */
   continueSummary(): void {
     if (this.screen === 'halftime') {
+      // The teams switch ends; whoever did not have the ball first starts the second half.
       this.match.startSecondHalf();
-      this.runCpuDrive();
+      if (this.match.homeBallFirst) this.runCpuDrive();
+      else this.startPlay();
       return;
     }
     this.goTo(this.pendingNext);
@@ -604,9 +655,30 @@ export class GameController {
     this.store?.set({ selectedPlay: next, coachNote, playKinds: ALL_CALLS.map(playKind), playAllowed: ALL_CALLS.map((_, i) => this.playAllowed(i)), playLocked: !!lesson?.play });
     const setup = this.match.setupFor(ALL_CALLS[next], this.rng.int(1e9), defense);
     this.restAtBreaks();
-    const tired = <R extends string>(side: 'home' | 'away', list?: { role: R; number: number; name: string; attrs: Attributes }[]) =>
-      list?.map((e) => ({ ...e, attrs: withFatigue(e.attrs, this.fatigue.get(`${side}:${e.number}`) ?? 0) }));
-    return new Simulation(this.rules, setup, 1, { offense: tired('home', this.careerGame?.offense), defense: tired('away', this.careerGame?.defense) });
+    return new Simulation(this.rules, setup, 1, { offense: this.tired('home', this.offenseFor(ALL_CALLS[next])), defense: this.tired('away', this.careerGame?.defense) });
+  }
+
+  private tired<R extends string>(side: 'home' | 'away', list?: { role: R; number: number; name: string; attrs: Attributes; look?: string }[]) {
+    return list?.map((e) => ({ ...e, attrs: withFatigue(e.attrs, this.fatigue.get(`${side}:${e.number}`) ?? 0) }));
+  }
+
+  /**
+   * Your lineup for a play call. On a double QB play the roster's second-best QB moves into
+   * the 2ND QB spot: a starter swaps spots with whoever was there, a bench player comes on for him.
+   */
+  private offenseFor(call: PlayCall): RosterEntry<OffenseRole>[] | undefined {
+    const base = this.careerGame?.offense;
+    const q2 = this.careerGame?.qb2;
+    if (!base || !q2 || !call.qb2) return base;
+    const spot = call.qb2;
+    const at = base.find((e) => e.role === spot);
+    const mine = base.find((e) => e.look === q2.look);
+    if (mine?.role === spot) return base;
+    return base.map((e) => {
+      if (e.role === spot) return mine ? { ...e, role: mine.role } : { ...q2, role: spot };
+      if (mine && e === mine && at) return { ...e, role: spot };
+      return e;
+    });
   }
 
   /** Tiredness per player (`home:7`), 0..1, carried from play to play within a game. */
@@ -657,6 +729,7 @@ export class GameController {
       this.pushTutorial();
     }
     this.gestures.reset();
+    this.gestures.attackSign = this.match.field.dir('home');
     this.aim = null;
     this.steerAnchor = null;
     this.sim = this.createSim();
@@ -676,7 +749,14 @@ export class GameController {
         this.runCpuDrive();
         break;
       case 'halftime':
-        this.store.set({ summary: { title: 'HALFTIME', lines: [], tone: 'neutral', button: 'START 2ND HALF' } });
+        this.store.set({
+          summary: {
+            title: 'HALFTIME',
+            lines: [`Teams switch ends. ${this.match.homeBallFirst ? `${this.match.awayName.toUpperCase()} get the ball first.` : 'You get the ball first.'}`],
+            tone: 'neutral',
+            button: 'START 2ND HALF',
+          },
+        });
         this.setScreen('halftime');
         break;
       case 'final':

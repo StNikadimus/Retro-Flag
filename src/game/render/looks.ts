@@ -11,6 +11,8 @@ export interface MatchLooks {
   away: { team: LibTeam; kit: LibKit };
   /** Team whose stadium the match is played in. */
   venue: LibTeam;
+  /** Home players who may come on during the match (e.g. the 2ND QB from the bench). */
+  extraHome?: string[];
 }
 
 const base = () => import.meta.env.BASE_URL ?? './';

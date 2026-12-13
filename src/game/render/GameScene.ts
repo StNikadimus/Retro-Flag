@@ -536,13 +536,12 @@ export class GameScene extends Phaser.Scene {
       this.flagKeys[side] = kitFlagTexture(this, kit);
       const lib = looks.lib;
       if (!lib) continue;
-      for (const p of sim.players)
-        if (p.team === side && p.look) {
-          const id = p.look;
-          void lookTextures(this, lib, id, kit).then((prefix) => {
-            if (prefix && this.looks === looks) this.prefixes.set(`${side}|${id}`, prefix);
-          });
-        }
+      const ids = new Set(sim.players.filter((p) => p.team === side && p.look).map((p) => p.look!));
+      if (side === 'home') for (const id of looks.extraHome ?? []) ids.add(id);
+      for (const id of ids)
+        void lookTextures(this, lib, id, kit).then((prefix) => {
+          if (prefix && this.looks === looks) this.prefixes.set(`${side}|${id}`, prefix);
+        });
     }
     void logoTexture(this, looks.venue).then((key) => {
       if (key && this.looks === looks) redraw(key);

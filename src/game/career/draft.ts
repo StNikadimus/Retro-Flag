@@ -6,7 +6,8 @@ import type { Career, DraftState } from './types';
 
 /**
  * Three-stage draft (stage count, sizes, picks and order come from
- * CAREER_CONFIG.draft). Boards are fixed when the draft starts, so closing the
+ * CAREER_CONFIG.draft). You get one pick for the whole draft, used in any stage;
+ * trading a roster player during the draft adds one more. Boards are fixed when the draft starts, so closing the
  * app and coming back shows the same players and picks.
  */
 
@@ -48,12 +49,55 @@ export function available(c: Career, pool: PlayerPool, stage = c.draft?.stage ??
   return (d.boards[stage] ?? []).filter((id) => !taken.has(id) && !owned.has(id)).map((id) => findPlayer(pool, id)).filter((p): p is PoolPlayer => !!p);
 }
 
-export function yourPicks(c: Career, stage: number): number {
-  return c.draft?.picks.filter((p) => p.stage === stage && p.by === 'you').length ?? 0;
+export function yourPicks(c: Career): number {
+  return c.draft?.picks.filter((p) => p.by === 'you').length ?? 0;
 }
-export function picksLeft(c: Career, stage = c.draft?.stage ?? 0): number {
-  const s = stages()[stage];
-  return s ? Math.max(0, s.picks - yourPicks(c, stage)) : 0;
+/** All picks this draft: the base pick plus one per traded player. */
+export function totalPicks(c: Career): number {
+  return c.draft ? CAREER_CONFIG.draft.picks + (c.draft.traded?.length ?? 0) : 0;
+}
+/** Picks still to use in this draft (they are not tied to a stage). */
+export function picksLeft(c: Career): number {
+  return Math.max(0, totalPicks(c) - yourPicks(c));
+}
+
+/** Whether a roster player can be traded away for an extra pick right now. */
+export function canTrade(c: Career, playerId: string): DraftCheck {
+  const d = c.draft;
+  if (c.stage !== 'draft' || !d || d.done) return { ok: false, reason: 'You can trade players for picks during the draft.' };
+  if (!c.roster.includes(playerId)) return { ok: false, reason: 'Not on your roster.' };
+  if (pickedIds(d).has(playerId)) return { ok: false, reason: 'You just drafted this player.' };
+  return { ok: true };
+}
+
+/** Trades a roster player away for one extra pick in this draft. Throws when not allowed. */
+export function tradeForPick(c: Career, playerId: string): Career {
+  const check = canTrade(c, playerId);
+  if (!check.ok) throw new Error(check.reason);
+  const d = c.draft!;
+  const progress = { ...c.progress };
+  delete progress[playerId];
+  const lineup = { ...c.lineup };
+  for (const r of Object.keys(lineup) as (keyof typeof lineup)[]) if (lineup[r] === playerId) delete lineup[r];
+  // The lineup is rebuilt when the draft finishes, so the empty spot fills then.
+  return {
+    ...c,
+    roster: c.roster.filter((id) => id !== playerId),
+    progress,
+    lineup,
+    pendingUpgrades: c.pendingUpgrades?.filter((id) => id !== playerId),
+    draft: { ...d, traded: [...(d.traded ?? []), playerId] },
+  };
+}
+
+/** Why the draft cannot be finished yet (the lineup needs players and someone affordable is still there), or null. */
+export function finishBlock(c: Career, pool: PlayerPool): string | null {
+  const d = c.draft;
+  if (!d || d.done || d.stage + 1 < stages().length) return null;
+  const short = CAREER_CONFIG.lineupSize - c.roster.length;
+  if (short <= 0 || picksLeft(c) <= 0) return null;
+  if (!available(c, pool).some((p) => canDraft(c, pool, p.id).ok)) return null;
+  return `Draft ${short} more player${short > 1 ? 's' : ''} to fill your lineup.`;
 }
 
 export type DraftCheck = { ok: true } | { ok: false; reason: string };
@@ -67,7 +111,7 @@ export function canDraft(c: Career, pool: PlayerPool, playerId: string): DraftCh
   if (pickedIds(d).has(playerId)) return { ok: false, reason: 'Already drafted.' };
   if (c.roster.includes(playerId)) return { ok: false, reason: 'Already on your roster.' };
   if (!(d.boards[d.stage] ?? []).includes(playerId)) return { ok: false, reason: 'Not available in this stage.' };
-  if (picksLeft(c) <= 0) return { ok: false, reason: 'No picks left in this stage.' };
+  if (picksLeft(c) <= 0) return { ok: false, reason: 'No picks left. Trade a player from your roster for another pick.' };
   const salary = salaryFor(p);
   const cap = capInfo(c);
   if (salary > cap.remaining + 1e-9)
@@ -119,7 +163,7 @@ export function draftPlayer(c: Career, pool: PlayerPool, playerId: string, cpuNa
 /** Moves to the next stage (allowed with picks left, e.g. when nobody fits the cap). Finishing the last stage ends the draft. */
 export function nextStage(c: Career, pool: PlayerPool): Career {
   const d = c.draft;
-  if (!d || d.done) return c;
+  if (!d || d.done || finishBlock(c, pool)) return c;
   if (d.stage + 1 >= stages().length) {
     // New players usually beat the starters, so the lineup is rebuilt from the whole roster (the user can change it after).
     const done: Career = { ...c, draft: { ...d, done: true }, stage: 'draftSummary' };
@@ -133,7 +177,7 @@ export function stageShortage(c: Career, pool: PlayerPool, stage = c.draft?.stag
   const s = stages()[stage];
   if (!s) return null;
   const left = available(c, pool, stage).length;
-  const need = picksLeft(c, stage);
+  const need = picksLeft(c);
   if (left === 0 && need > 0) return `No ${s.name.toLowerCase()} are left in the Player Library. You can move on with ${need} pick${need > 1 ? 's' : ''} unused.`;
   if (left < need) return `Only ${left} player${left === 1 ? '' : 's'} left for ${need} picks.`;
   return null;

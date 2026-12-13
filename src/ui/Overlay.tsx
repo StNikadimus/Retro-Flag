@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { GameController } from '../game/GameController';
 import { CareerApp } from './career/CareerApp';
 import { useCareer } from './career/careerStore';
@@ -90,6 +90,77 @@ function Card({ title, tone, children }: { title: string; tone?: string; childre
   );
 }
 
+/** How long the coin spins before it shows where it landed (ms). */
+const COIN_SPIN_MS = 1800;
+
+/** Before kickoff: call heads or tails, watch the coin, then the winner's choice. */
+function CoinTossCard({ s, c }: { s: UiState; c: GameController }) {
+  const coin = s.coin;
+  const [landed, setLanded] = useState(false);
+  useEffect(() => {
+    setLanded(false);
+    if (!coin) return;
+    const t = window.setTimeout(() => setLanded(true), COIN_SPIN_MS);
+    return () => window.clearTimeout(t);
+  }, [coin]);
+  const away = s.awayName.toUpperCase();
+  const title = !coin ? 'COIN TOSS' : !landed ? `YOU CALLED ${coin.call.toUpperCase()}` : `${coin.result.toUpperCase()}!`;
+  return (
+    <Card title={title} tone={coin && landed ? (coin.won ? 'good' : 'bad') : 'neutral'}>
+      <div className="coin-stage">
+        <div className={`coin-toss ${coin ? 'go' : ''}`}>
+          <div className={`coin ${coin ? `spin land-${coin.result}` : 'idle'}`}>
+            <span className="coin-face heads">H</span>
+            <span className="coin-face tails">T</span>
+          </div>
+        </div>
+      </div>
+      {!coin && (
+        <>
+          <div className="card-sub">CALL IT</div>
+          <div className="btn-row">
+            <button className="btn" onClick={() => c.callCoin('heads')}>
+              HEADS
+            </button>
+            <button className="btn" onClick={() => c.callCoin('tails')}>
+              TAILS
+            </button>
+          </div>
+        </>
+      )}
+      {coin && landed && coin.won && (
+        <>
+          <div className="card-detail coin-text">YOU WIN THE TOSS. When do you want the ball first?</div>
+          <div className="btn-row">
+            <button className="btn" onClick={() => c.decideCoin({ ballFirst: true })}>
+              1ST HALF
+            </button>
+            <button className="btn" onClick={() => c.decideCoin({ ballFirst: false })}>
+              2ND HALF
+            </button>
+          </div>
+          <div className="card-sub coin-note coin-text">{away} pick the ends: you attack {coin.cpuDir > 0 ? 'RIGHT ▶' : '◀ LEFT'} first.</div>
+        </>
+      )}
+      {coin && landed && !coin.won && (
+        <>
+          <div className="card-detail coin-text">
+            YOU LOSE THE TOSS. {coin.cpuBallFirst ? `${away} take the ball first.` : `${away} defer: you get the ball first.`} Pick the end you attack first.
+          </div>
+          <div className="btn-row">
+            <button className="btn" onClick={() => c.decideCoin({ dir: -1 })}>
+              ◀ ATTACK LEFT
+            </button>
+            <button className="btn" onClick={() => c.decideCoin({ dir: 1 })}>
+              ATTACK RIGHT ▶
+            </button>
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
 function DipMeter({ s }: { s: UiState }) {
   return (
     <div className="dip-meter">
@@ -135,6 +206,8 @@ export function Overlay({ controller: c }: { controller: GameController }) {
           </button>
         </Card>
       )}
+
+      {s.screen === 'coinToss' && <CoinTossCard s={s} c={c} />}
 
       {s.screen === 'presnap' && (
         <>

@@ -118,6 +118,7 @@ export class Simulation {
     this.rosters = rosters;
     this.setup = { ...setup };
     this.field = new Field(rules);
+    this.field.homeDir = setup.homeDir ?? 1;
     this.rng = new Rng(setup.seed);
     this.energy = energy;
     this.ball = {
@@ -444,6 +445,37 @@ export class Simulation {
   }
 
   // ---------------------------------------------------------------- user commands
+
+  /**
+   * Changes who plays where before the snap (double QB plays move the 2ND QB into his spot).
+   * Players already on the field keep their place and jog to their new spot; a player who is
+   * not in `entries` leaves and the new one takes over his place. Call setPlayCall after it.
+   */
+  setOffense(entries: RosterEntry<OffenseRole>[]): void {
+    if (this.phase !== 'presnap') return;
+    const off = this.setup.offense;
+    const mine = this.players.filter((p) => p.team === off);
+    const key = (e: { number: number; look?: string }) => `${e.look ?? ''}#${e.number}`;
+    const used = new Set<Player>();
+    const fresh: RosterEntry<OffenseRole>[] = [];
+    for (const e of entries) {
+      const p = mine.find((x) => !used.has(x) && key(x) === key(e));
+      if (!p) {
+        fresh.push(e);
+        continue;
+      }
+      used.add(p);
+      p.role = e.role;
+      p.attrs = { ...e.attrs };
+    }
+    for (const e of fresh) {
+      const p = mine.find((x) => !used.has(x));
+      if (!p) break;
+      used.add(p);
+      Object.assign(p, { role: e.role, number: e.number, name: e.name, look: e.look, attrs: { ...e.attrs } });
+    }
+    this.rosters = { ...this.rosters, offense: entries };
+  }
 
   /** Changes the play before the snap; players jog to the play's formation. */
   setPlayCall(call: PlayCall): void {

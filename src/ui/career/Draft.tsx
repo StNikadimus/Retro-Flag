@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { capInfo, careerOverall, findPlayer, money, salaryFor, strengths } from '../../game/career/career';
 import { ATTR_KEYS, ATTR_LABELS, CAREER_CONFIG } from '../../game/career/config';
-import { available, canDraft, draftPlayer, nextStage, picksLeft, stageShortage } from '../../game/career/draft';
+import { available, canDraft, draftPlayer, finishBlock, nextStage, picksLeft, stageShortage, totalPicks } from '../../game/career/draft';
 import { leagueTeams } from '../../game/career/league';
 import { ceilingOverall, playerName } from '../../game/career/pool';
 import type { Career } from '../../game/career/types';
@@ -17,8 +17,8 @@ export function DraftIntro({ onGo }: { onGo: () => void }) {
     <div className="cr-center">
       <Box label="THE DRAFT" className="cr-intro">
         <p>
-          The draft has {stages.length} stages. Each stage offers a different group of players from the Player Library, and you
-          get a set number of picks in each.
+          The draft has {stages.length} stages, each with a different group of players. You get {CAREER_CONFIG.draft.picks} pick
+          {CAREER_CONFIG.draft.picks > 1 ? 's' : ''} for the whole draft. Trade a player from your ROSTER to get another pick.
         </p>
         <div className="intro-stages">
           {stages.map((s, i) => (
@@ -26,9 +26,6 @@ export function DraftIntro({ onGo }: { onGo: () => void }) {
               <b>
                 {i + 1}. {s.name.toUpperCase()}
               </b>
-              <span>
-                {s.picks} pick{s.picks > 1 ? 's' : ''}
-              </span>
             </div>
           ))}
         </div>
@@ -51,6 +48,8 @@ export function DraftScreen({ career, pool }: { career: Career; pool: PlayerPool
   const [confirmSkip, setConfirmSkip] = useState(false);
   const list = useMemo(() => available(career, pool), [career, pool]);
   const left = picksLeft(career);
+  const total = totalPicks(career);
+  const block = finishBlock(career, pool);
   const cap = capInfo(career);
   const shortage = stageShortage(career, pool);
   const pages = Math.max(1, Math.ceil(list.length / PAGE));
@@ -132,14 +131,16 @@ export function DraftScreen({ career, pool }: { career: Career; pool: PlayerPool
         </Box>
         <Box label="PICKS" className="draft-picks">
           <div className="pick-dots">
-            {Array.from({ length: stage.picks }, (_, i) => (
-              <span key={i} className={i < stage.picks - left ? 'used' : ''} />
+            {Array.from({ length: total }, (_, i) => (
+              <span key={i} className={i < total - left ? 'used' : ''} />
             ))}
           </div>
           <div className="pick-left">{left} LEFT</div>
         </Box>
         <button
           className={`mm-btn ${left === 0 || list.length === 0 || !affordable ? 'primary' : ''}`}
+          disabled={!!block}
+          title={block ?? undefined}
           onClick={() => {
             // Leaving picks unused needs a second tap.
             if (left > 0 && list.length > 0 && affordable && !confirmSkip) return setConfirmSkip(true);
@@ -153,8 +154,9 @@ export function DraftScreen({ career, pool }: { career: Career; pool: PlayerPool
         </button>
       </div>
 
-      {(recent.length > 0 || (left > 0 && !affordable && list.length > 0)) && (
+      {(recent.length > 0 || block || (left > 0 && !affordable && list.length > 0)) && (
         <div className="draft-ticker">
+          {block && <span className="bad">{block}</span>}
           {left > 0 && !affordable && list.length > 0 && <span className="bad">Nobody here fits your remaining cap of {money(cap.remaining)}.</span>}
           {recent.map((r) => (
             <span key={r.pickNo}>

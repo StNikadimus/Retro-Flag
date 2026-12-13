@@ -1,7 +1,18 @@
 import type { Tone } from '../game/sim/Match';
 
-export type Screen = 'menu' | 'presnap' | 'live' | 'result' | 'conversion' | 'cpuDrive' | 'halftime' | 'final' | 'tutorialDone';
+export type Screen = 'menu' | 'coinToss' | 'presnap' | 'live' | 'result' | 'conversion' | 'cpuDrive' | 'halftime' | 'final' | 'tutorialDone';
 export type GameMode = 'exhibition' | 'career' | 'tutorial';
+export type CoinSide = 'heads' | 'tails';
+/** The coin toss before a game: your call, where the coin landed, and the opponent's choices. */
+export interface CoinToss {
+  call: CoinSide;
+  result: CoinSide;
+  won: boolean;
+  /** When you lose: the opponent takes the ball first. */
+  cpuBallFirst: boolean;
+  /** When you win: the end the opponent gives you in the first half (1 = you attack right). */
+  cpuDir: 1 | -1;
+}
 
 export interface UiState {
   screen: Screen;
@@ -43,6 +54,8 @@ export interface UiState {
   tutorialReplay: boolean;
   /** Career games: what the OC saw when calling the play. */
   coachNote: string | null;
+  /** The coin toss once you have called it (screen 'coinToss'). */
+  coin: CoinToss | null;
 }
 
 type Listener = () => void;

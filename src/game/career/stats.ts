@@ -64,6 +64,9 @@ export class MatchStatsTracker {
   private of(sim: Simulation, simId: number | null): string | null {
     const p = sim.byId(simId);
     if (!p || p.team !== 'home') return null;
+    // Career players carry their library id (look), so stats follow the player when he changes
+    // spot (double QB plays) or comes off the bench.
+    if (p.look) return (this.stats[p.look] ??= emptyStats(), p.look);
     return this.roleToId[p.role] ?? null;
   }
   private qbId(): string | null {

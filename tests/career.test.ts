@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { attrValue, capInfo, chooseStarters, newCareer, reconcile, salaryFor, simOffense, toSimAttributes } from '../src/game/career/career';
 import { ATTR_KEYS, CAREER_CONFIG } from '../src/game/career/config';
-import { available, canDraft, draftPlayer, nextStage, picksLeft, startDraft } from '../src/game/career/draft';
+import { available, canDraft, canTrade, draftPlayer, finishBlock, nextStage, picksLeft, startDraft, tradeForPick } from '../src/game/career/draft';
 import { introLeague } from '../src/game/career/league';
 import { baseOverall, parsePool, type PlayerPool } from '../src/game/career/pool';
 import { addXp, applyUpgrade, canUpgrade, xpFromStats, xpToNext } from '../src/game/career/progression';
@@ -120,6 +120,43 @@ describe('draft', () => {
     // The best drafted players make the lineup.
     const drafted = c.draft!.picks.filter((p) => p.by === 'you').map((p) => p.playerId);
     expect(Object.values(c.lineup).some((id) => drafted.includes(id!))).toBe(true);
+  });
+
+  it('gives one pick for the whole draft, used in any stage', () => {
+    expect(picksLeft(base)).toBe(1);
+    const c = nextStage(base, pl);
+    const p = available(c, pl).find((x) => canDraft(c, pl, x.id).ok)!;
+    const after = draftPlayer(c, pl, p.id, ['CPU A']);
+    expect(picksLeft(after)).toBe(0);
+    const other = available(after, pl)[0];
+    expect(canDraft(after, pl, other.id).ok).toBe(false);
+  });
+
+  it('trading a roster player gives one more pick and frees his salary', () => {
+    const out = base.roster[0];
+    const cap = capInfo(base).remaining;
+    const c = tradeForPick(base, out);
+    expect(c.roster).not.toContain(out);
+    expect(Object.values(c.lineup)).not.toContain(out);
+    expect(picksLeft(c)).toBe(2);
+    expect(capInfo(c).remaining).toBeGreaterThan(cap);
+    // A player you just drafted cannot be traded straight back.
+    const p = available(c, pl).find((x) => canDraft(c, pl, x.id).ok)!;
+    const d = draftPlayer(c, pl, p.id, []);
+    expect(canTrade(d, p.id).ok).toBe(false);
+    // Trades only happen during the draft.
+    expect(canTrade({ ...base, stage: 'season' }, base.roster[1]).ok).toBe(false);
+  });
+
+  it('will not finish the draft short of a full lineup while someone can be drafted', () => {
+    let c = tradeForPick(base, base.roster[0]);
+    c = nextStage(nextStage(c, pl), pl);
+    expect(finishBlock(c, pl)).toMatch(/more player/);
+    expect(nextStage(c, pl).draft!.done).toBe(false);
+    const p = available(c, pl).find((x) => canDraft(c, pl, x.id).ok)!;
+    c = draftPlayer(c, pl, p.id, []);
+    expect(finishBlock(c, pl)).toBeNull();
+    expect(nextStage(c, pl).draft!.done).toBe(true);
   });
 
   it('copes with a stage that has no players', () => {

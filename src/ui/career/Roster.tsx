@@ -4,6 +4,7 @@ import { ATTR_KEYS, ATTR_LABELS, LINEUP_LABELS, LINEUP_ROLES, POSITION_GROUP, ty
 import { ceilingOverall, playerName, type PlayerPool, type PoolPlayer } from '../../game/career/pool';
 import { applyUpgrade, canUpgrade } from '../../game/career/progression';
 import { teamOverall } from '../../game/career/season';
+import { canTrade, picksLeft, tradeForPick } from '../../game/career/draft';
 import type { Career } from '../../game/career/types';
 import { careerStore, useCareer, type CareerView } from './careerStore';
 import { DevelopmentNotes, DevelopmentTable } from './Coaching';
@@ -127,6 +128,11 @@ export function RosterView({ career, pool, back }: { career: Career; pool: Playe
         <Box label="SPACE" className="ros-count">
           <div className="stat-val">{money(cap.remaining)}</div>
         </Box>
+        {career.stage === 'draft' && career.draft && !career.draft.done && (
+          <Box label="PICKS" className="ros-count">
+            <div className="stat-val">{picksLeft(career)}</div>
+          </Box>
+        )}
       </div>
     </div>
   );
@@ -137,6 +143,7 @@ export function PlayerProfile({ career, pool, id, back }: { career: Career; pool
   const p = findPlayer(pool, id);
   const [pick, setPick] = useState<AttrKey | null>(null);
   const [tab, setTab] = useState<'attrs' | 'dev'>('attrs');
+  const [confirmTrade, setConfirmTrade] = useState(false);
   const lib = useCareer().coaches;
   if (!p) {
     return (
@@ -159,6 +166,15 @@ export function PlayerProfile({ career, pool, id, back }: { career: Career; pool
     if (!pick || !prog) return;
     const ok = careerStore.update((c) => ({ ...c, progress: { ...c.progress, [id]: applyUpgrade(p, c.progress[id], pick) } }));
     if (ok) careerStore.toast(`${ATTR_LABELS[pick].name} is now ${attrValue(p, careerStore.get().career!.progress[id], pick)}`);
+  };
+
+  const trade = canTrade(career, id);
+  const tradeAway = () => {
+    if (!confirmTrade) return setConfirmTrade(true);
+    if (careerStore.update((c) => tradeForPick(c, id))) {
+      careerStore.toast(`${playerName(p)} traded for a draft pick.`);
+      back();
+    }
   };
 
   const setRole = (r: LineupRole | '') => {
@@ -220,6 +236,12 @@ export function PlayerProfile({ career, pool, id, back }: { career: Career; pool
               </select>
             </label>
           )}
+          {owned && career.stage === 'draft' && (
+            <button className="mm-btn prof-trade" disabled={!trade.ok} title={trade.ok ? undefined : trade.reason} onClick={tradeAway}>
+              {confirmTrade ? 'SURE? TRADE HIM' : 'TRADE FOR PICK'}
+            </button>
+          )}
+          {owned && career.stage === 'draft' && !trade.ok && <div className="det-why">{trade.reason}</div>}
         </div>
         <div className="prof-mid">
           {owned && (

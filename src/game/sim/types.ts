@@ -203,4 +203,6 @@ export interface PlaySetup {
   seed: number;
   /** Current down (for the AI's run-or-pass read). */
   down?: number;
+  /** Direction home attacks in world x this half (1 = toward +x). Default 1. */
+  homeDir?: 1 | -1;
 }

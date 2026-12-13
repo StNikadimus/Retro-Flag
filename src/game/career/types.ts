@@ -38,6 +38,8 @@ export interface DraftState {
   /** Players offered in each stage, fixed when the draft starts so reopening shows the same board. */
   boards: string[][];
   picks: DraftPickRecord[];
+  /** Players traded away for extra picks during this draft (one pick each). Missing on older saves. */
+  traded?: string[];
   done: boolean;
 }
 
