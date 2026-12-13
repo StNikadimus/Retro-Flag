@@ -389,7 +389,7 @@ export class GameController {
     });
   }
 
-  aimPreview(): { target: Vec2; points: Vec3[] } | null {
+  aimPreview(): { target: Vec2; points: Vec3[]; spread: number } | null {
     const t = this.aimTarget();
     return t ? this.sim.previewThrow(t) : null;
   }

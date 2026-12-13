@@ -43,12 +43,18 @@ export const ATTRIBUTE_EFFECTS = {
    */
   throwDistance: [0.4, 1.15] as const,
   throwSpeed: [0.85, 1.15] as const,
-  /** Throw accuracy: scatter per yard of throw distance (0.08 = up to 8% of the distance). */
-  throwScatter: 0.08,
+  /**
+   * Throw accuracy: radius of the landing circle around the aim point (the yellow aim
+   * circle). The ball lands anywhere inside it. Radius = base + per yard of throw;
+   * pressure and tiredness add to it. For accuracy 0..1:
+   * rating 40 ≈ 1.7 yd at 20 yards, rating 90 ≈ 0.7 yd.
+   */
+  throwScatterBase: [0.5, 0.15] as const,
+  throwScatter: [0.1, 0.015] as const,
   /** Pressure: a defender within this many yards of the QB at release adds scatter. */
   pressureRadius: 3.5,
   /** Extra scatter per yard of throw at full pressure, scaled by (1 - poise). Poise comes from awareness. */
-  pressureScatter: 0.06,
+  pressureScatter: 0.08,
   pressurePoise: [0, 0.7] as const,
 
   /** Catching: chance factor on contested balls (a defender close). Good hands hold on better. */

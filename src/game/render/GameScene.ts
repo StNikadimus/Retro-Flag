@@ -365,8 +365,14 @@ export class GameScene extends Phaser.Scene {
       g.fillStyle(0x000000, 0.55).fillRect(x - 2, y - 2, 5, 5);
       g.fillStyle(0xffffff, 1).fillRect(x - 1, y - 1, 3, 3);
     });
+    // Landing circle: the ball comes down anywhere inside it. Its size is the QB's
+    // accuracy (bigger for weak passers, long throws and under pressure).
     const t = prev.target;
-    g.lineStyle(2, 0xffd23f, 1).strokeEllipse(t.x * PX, t.y * PY, 22, 10);
+    const w = Math.max(22, prev.spread * 2 * PX);
+    const h = Math.max(10, prev.spread * 2 * PY);
+    g.fillStyle(0xffd23f, 0.18).fillEllipse(t.x * PX, t.y * PY, w, h);
+    g.lineStyle(2, 0xffd23f, 1).strokeEllipse(t.x * PX, t.y * PY, w, h);
+    g.fillStyle(0xffd23f, 1).fillRect(t.x * PX - 2, t.y * PY - 2, 4, 4);
   }
 
   /** Arrow tip position (world px) above a handoff target. */

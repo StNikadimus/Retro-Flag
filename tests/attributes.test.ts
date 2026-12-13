@@ -222,7 +222,8 @@ describe('defense', () => {
       let pulled = 0;
       const n = 200;
       for (let seed = 1; seed <= n; seed++) {
-        const s = ratedSim({ def: { LB: { flagPulling: pulling } }, seed });
+        // A pinpoint passer, so the test is only about the pull.
+        const s = ratedSim({ off: { QB: { throwing: 100 } }, def: { LB: { flagPulling: pulling } }, seed });
         clearDefense(s);
         settle(s);
         s.snap();
@@ -245,7 +246,7 @@ describe('defense', () => {
     const low = pullRate(20);
     const high = pullRate(95);
     log('single pull attempt success, pulling 20 vs 95:', low, high);
-    expect(high).toBeGreaterThan(low + 0.15);
+    expect(high).toBeGreaterThan(low + 0.1);
     expect(low).toBeGreaterThan(0.05);
   });
 

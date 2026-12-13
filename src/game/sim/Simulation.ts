@@ -388,11 +388,12 @@ export class Simulation {
   }
 
   /** Predicted ball path for the aim preview (same physics as the real throw). */
-  previewThrow(target: Vec2): { target: Vec2; points: Vec3[] } | null {
+  previewThrow(target: Vec2): { target: Vec2; points: Vec3[]; spread: number } | null {
     if (!this.canThrow()) return null;
     const tgt = this.clampAim(target);
     const from = this.releasePoint();
-    return { target: tgt, points: sampleTrajectory(from, planThrow(from, tgt, this.throwSpeed()), 1 / this.t.stepHz, 3) };
+    const qb = this.qb()!;
+    return { target: tgt, points: sampleTrajectory(from, planThrow(from, tgt, this.throwSpeed()), 1 / this.t.stepHz, 3), spread: this.throwSpread(qb, dist(qb.pos, tgt)) };
   }
 
   throwTo(target: Vec2): boolean {
@@ -410,8 +411,13 @@ export class Simulation {
   private release(target: Vec2): boolean {
     const qb = this.qb()!;
     let tgt = this.clampAim(target);
+    // The ball lands anywhere inside the accuracy circle (uniform over its area).
     const spread = this.throwSpread(qb, dist(qb.pos, tgt));
-    if (spread > 0) tgt = this.clampAim({ x: tgt.x + this.rng.range(-spread, spread), y: tgt.y + this.rng.range(-spread, spread) });
+    if (spread > 0) {
+      const a = this.rng.range(0, Math.PI * 2);
+      const r = spread * Math.sqrt(this.rng.next());
+      tgt = this.clampAim({ x: tgt.x + Math.cos(a) * r, y: tgt.y + Math.sin(a) * r });
+    }
     const from = this.releasePoint();
     const plan = planThrow(from, tgt, this.throwSpeed());
     const b = this.ball;
@@ -441,20 +447,21 @@ export class Simulation {
   }
 
   /**
-   * How far (yards, either way) a throw of `distance` lands from the aim point:
+   * Radius (yards) of the circle a throw of `distance` lands in around the aim point:
    * accuracy, plus pressure from the nearest defender (less for a poised, aware QB),
    * plus fatigue. Built-in players without accuracy throw exactly as before.
    */
   throwSpread(qb: Player, distance: number): number {
     if (qb.attrs.throwAccuracy === undefined) return 0;
-    let perYard = (1 - clamp(qb.attrs.throwAccuracy, 0, 1)) * E.throwScatter;
+    const base = attrFactor(qb.attrs.throwAccuracy, E.throwScatterBase);
+    let perYard = attrFactor(qb.attrs.throwAccuracy, E.throwScatter);
     const opp = this.nearestOpponent(qb);
     if (opp) {
       const pressure = clamp(1 - dist(opp.pos, qb.pos) / E.pressureRadius, 0, 1);
       perYard += pressure * E.pressureScatter * (1 - attrValue(qb.attrs.awareness, E.pressurePoise, 0));
     }
     perYard += (qb.attrs.fatigue ?? 0) * E.fatigue.maxScatter;
-    return perYard * distance;
+    return base + perYard * distance;
   }
 
   // ---------------------------------------------------------------- handoffs
