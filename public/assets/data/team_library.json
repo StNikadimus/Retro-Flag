@@ -70,7 +70,7 @@
         "lines": "#f4f4f0",
         "endzone": "#f47b20",
         "endzoneText": "name",
-        "midfieldLogo": false,
+        "midfieldLogo": true,
         "crowd": "some",
         "sky": "night"
       },
@@ -129,7 +129,7 @@
         "lines": "#f4f4f0",
         "endzone": "#ffd23f",
         "endzoneText": "name",
-        "midfieldLogo": false,
+        "midfieldLogo": true,
         "crowd": "packed",
         "sky": "dusk"
       },
