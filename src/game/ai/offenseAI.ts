@@ -172,8 +172,10 @@ export function evaluateHandoff(sim: Simulation): HandoffChoice | null {
     const near = defenders.map((o) => dist(o.pos, spot));
     const lane = clamp((Math.min(...near) - 3) / 6, 0, 1) - 0.08 * near.filter((x) => x < 6).length;
     const trip = dist(r.pos, qb.pos) / sim.t.handoff.maxRange;
-    const score = 0.35 + situation + (runner - 0.5) * 0.6 + lane * 0.35 - trip * 0.3;
-    if (!best || score > best.score) best = { target: r, score, reasons: [...why, `runner ${runner.toFixed(2)}`, `lane ${lane.toFixed(2)}`] };
+    // Run play: the designed runner is set up for it, so the call itself favours him.
+    const designed = sim.designedRunner() === r;
+    const score = 0.35 + situation + (runner - 0.5) * 0.6 + lane * 0.35 - trip * 0.3 + (designed ? 0.3 : 0);
+    if (!best || score > best.score) best = { target: r, score, reasons: [...why, ...(designed ? ['run play'] : []), `runner ${runner.toFixed(2)}`, `lane ${lane.toFixed(2)}`] };
   }
   return best;
 }

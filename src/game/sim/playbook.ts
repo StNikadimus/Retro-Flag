@@ -24,6 +24,10 @@ export const ROUTES: Record<string, RouteDef> = {
   corner: { label: 'Corner', points: [[8, 0], [20, -9]], after: 'continue' },
   flat: { label: 'Flat', points: [[1, 0], [3, -9]], after: 'continue' },
   drag: { label: 'Drag', points: [[2, 0], [4, 18]], after: 'continue' },
+  // Run plays: the designed runner steps back beside the QB and waits for the handoff.
+  sweepSet: { label: 'Sweep set', points: [[-3.3, 3]], after: 'sit' },
+  diveSet: { label: 'Dive set', points: [[-3, 2.2]], after: 'sit' },
+  jetSet: { label: 'Jet set', points: [[-3.5, 9]], after: 'sit' },
 };
 
 export const PLAY_CALLS: PlayCall[] = [
@@ -33,6 +37,29 @@ export const PLAY_CALLS: PlayCall[] = [
   { name: 'SMASH', routes: { X: 'curl', Y: 'corner', Z: 'post', C: 'flat' }, centerBreak: 1 },
   { name: 'MESH', routes: { X: 'drag', Y: 'post', Z: 'in', C: 'curl' }, centerBreak: -1 },
 ];
+
+/** Run plays: one designed runner sets up for the handoff, the others run real routes (passing stays possible). */
+export const RUN_CALLS: PlayCall[] = [
+  { name: 'RUN SWEEP', routes: { X: 'go', Y: 'sweepSet', Z: 'out', C: 'curl' }, centerBreak: 1, run: 'Y' },
+  { name: 'RUN DIVE', routes: { X: 'slant', Y: 'flat', Z: 'go', C: 'diveSet' }, centerBreak: 1, run: 'C' },
+  { name: 'RUN JET', routes: { X: 'curl', Y: 'seam', Z: 'jetSet', C: 'out' }, centerBreak: -1, run: 'Z' },
+];
+
+/** Every play the game can call: the pass plays first, then the run plays. */
+export const ALL_CALLS: PlayCall[] = [...PLAY_CALLS, ...RUN_CALLS];
+
+/**
+ * The game's play call, as an index into ALL_CALLS: a run play with chance `runShare` when a run is
+ * legal, otherwise a pass play; a random one of its kind, never `last` again.
+ */
+export function pickPlayCall(rng: { int(n: number): number; chance(p: number): boolean }, runAllowed: boolean, runShare: number, last: number): { index: number; run: boolean } {
+  const run = runAllowed && rng.chance(runShare);
+  const pool = run ? RUN_CALLS : PLAY_CALLS;
+  const offset = run ? PLAY_CALLS.length : 0;
+  let index = offset + rng.int(pool.length);
+  if (index === last) index = offset + ((index - offset + 1 + rng.int(pool.length - 1)) % pool.length);
+  return { index, run };
+}
 
 /** Offensive formation, as [backward yards from LOS, y]. */
 export const OFFENSE_FORMATION: Record<OffenseRole, [number, number]> = {

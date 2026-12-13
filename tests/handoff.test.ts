@@ -4,7 +4,7 @@ import { TUNING } from '../src/game/config/tuning';
 import { HANDOFF_THRESHOLD, evaluateHandoff } from '../src/game/ai/offenseAI';
 import { MatchStatsTracker } from '../src/game/career/stats';
 import { Match } from '../src/game/sim/Match';
-import { PLAY_CALLS } from '../src/game/sim/playbook';
+import { ALL_CALLS, PLAY_CALLS, RUN_CALLS, pickPlayCall } from '../src/game/sim/playbook';
 import { Rng } from '../src/game/sim/rng';
 import { Simulation } from '../src/game/sim/Simulation';
 import type { PlaySetup, SimEvent, TeamSide } from '../src/game/sim/types';
@@ -399,16 +399,111 @@ describe('AI quarterback', () => {
     expect(HANDOFF_THRESHOLD).toBeGreaterThan(0);
   });
 
-  it('CPU drives run on manageable distances, rarely on long ones, never in a no-run zone', () => {
+  it('CPU drives run about 40% of the time, less on a long last down, never in a no-run zone', () => {
     const match = new Match(DEFAULT_RULES, new Rng(5));
     const rate = (down: number, toGo: number, toGoal: number, before: boolean) => {
       let n = 0;
-      for (let i = 0; i < 400; i++) if (match.cpuHandsOff(down, toGo, toGoal, before)) n++;
-      return n / 400;
+      for (let i = 0; i < 2000; i++) if (match.cpuHandsOff(down, toGo, toGoal, before)) n++;
+      return n / 2000;
     };
-    expect(rate(1, 8, 32, true)).toBeGreaterThan(0.35);
-    expect(rate(3, 20, 50, true)).toBeLessThan(0.15);
+    expect(rate(1, 8, 32, true)).toBeCloseTo(0.4, 1);
+    expect(rate(1, 20, 50, true)).toBeCloseTo(0.4, 1);
+    expect(rate(3, 20, 50, true)).toBeLessThan(0.25);
     expect(rate(1, 4, 28, true)).toBe(0); // 4 yards before midfield
     expect(rate(1, 3, 3, false)).toBe(0); // 3 yards from the goal line
+  });
+});
+
+describe('run plays', () => {
+  const runSetup = (call: number, los = 15, seed = 1): PlaySetup => ({ los, lineToGain: 35, offense: 'home', playCall: RUN_CALLS[call], defenseCall: 'man', isConversion: false, seed, down: 1 });
+
+  it('the game calls run plays about 40% of the time (60% pass), never twice the same play, and no runs in a no-run zone', () => {
+    const rng = new Rng(11);
+    let runs = 0;
+    let last = -1;
+    const N = 4000;
+    for (let i = 0; i < N; i++) {
+      const pick = pickPlayCall(rng, true, TUNING.playCalling.runShare, last);
+      expect(pick.index).not.toBe(last);
+      expect(!!ALL_CALLS[pick.index].run).toBe(pick.run);
+      if (pick.run) runs++;
+      last = pick.index;
+    }
+    expect(runs / N).toBeGreaterThan(0.36);
+    expect(runs / N).toBeLessThan(0.44);
+    for (let i = 0; i < 200; i++) expect(pickPlayCall(rng, false, TUNING.playCalling.runShare, -1).run).toBe(false);
+    // A real match: no run plays allowed from inside a no-run zone.
+    const match = new Match(DEFAULT_RULES, new Rng(3));
+    match.los = match.field.toWorldX('home', 22); // 3 yards before midfield
+    expect(match.runAllowed()).toBe(false);
+    match.los = match.field.toWorldX('home', 15);
+    expect(match.runAllowed()).toBe(true);
+  });
+
+  it('every run play sets its designed runner up beside the QB for the handoff', () => {
+    for (let c = 0; c < RUN_CALLS.length; c++) {
+      const sim = new Simulation(DEFAULT_RULES, runSetup(c));
+      settle(sim);
+      const runner = sim.designedRunner()!;
+      expect(runner.role).toBe(RUN_CALLS[c].run);
+      // The play diagram shows his line continuing upfield (where he runs after the handoff).
+      const preview = sim.routePreview();
+      expect(preview.some((path) => path.length >= 3 && path[0].y === runner.alignment.y && path[path.length - 1].x > path[path.length - 2].x)).toBe(true);
+      sim.snap();
+      stepFor(sim, 1.0);
+      const qb = sim.qb()!;
+      expect(Math.hypot(runner.pos.x - qb.pos.x, runner.pos.y - qb.pos.y)).toBeLessThan(6);
+      expect(sim.handoffTargets()).toContain(runner);
+      expect(sim.requestHandoff(runner.id)).toBe(true);
+      const events = runHandoff(sim);
+      expect(types(events)).toContain('handoff');
+      expect(sim.ball.holderId).toBe(runner.id);
+    }
+  });
+
+  it('on a run play the QB can still pass instead', () => {
+    const sim = new Simulation(DEFAULT_RULES, runSetup(0));
+    settle(sim);
+    sim.snap();
+    stepFor(sim, 1.4);
+    expect(sim.canThrow()).toBe(true);
+    const x = sim.players.find((p) => p.team === 'home' && p.role === 'X')!;
+    sim.throwTo({ x: x.pos.x + 4, y: x.pos.y });
+    expect(sim.passThrown).toBe(true);
+    expect(sim.handoffAllowed()).toBe(false);
+  });
+
+  it('pass plays have no designed runner, and the AI QB favours the designed runner on a run play', () => {
+    const pass = new Simulation(DEFAULT_RULES, { ...runSetup(0), playCall: PLAY_CALLS[0] });
+    expect(pass.designedRunner()).toBeNull();
+    const sim = new Simulation(DEFAULT_RULES, runSetup(0));
+    settle(sim);
+    sim.snap();
+    stepFor(sim, 1.6);
+    const pick = evaluateHandoff(sim);
+    expect(pick?.target).toBe(sim.designedRunner());
+    expect(pick!.score).toBeGreaterThan(HANDOFF_THRESHOLD);
+  });
+});
+
+describe('no player collisions', () => {
+  it('players are not pushed apart when they meet, so nobody gets stuck on anyone', () => {
+    expect(TUNING.player.collisions).toBe(false);
+    const sim = makeSim({});
+    settle(sim);
+    sim.snap();
+    stepFor(sim, 0.6);
+    const a = sim.players.find((p) => p.team === 'home' && p.role === 'X')!;
+    const b = sim.players.find((p) => p.team === 'away' && p.role !== 'R')!;
+    b.pos = { x: a.pos.x + 0.2, y: a.pos.y };
+    const before = { a: { ...a.pos }, b: { ...b.pos } };
+    // One step: each moves by his own steering only; overlapping is allowed.
+    a.vel = { x: 0, y: 0 };
+    b.vel = { x: 0, y: 0 };
+    const dtMove = (p: typeof a) => Math.hypot(p.pos.x - (p === a ? before.a.x : before.b.x), p.pos.y - (p === a ? before.a.y : before.b.y));
+    sim.step(DT);
+    expect(dtMove(a)).toBeLessThan(0.2);
+    expect(dtMove(b)).toBeLessThan(0.2);
+    expect(Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y)).toBeLessThan(0.6);
   });
 });

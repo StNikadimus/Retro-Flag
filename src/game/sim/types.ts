@@ -168,6 +168,8 @@ export interface PlayCall {
   routes: Record<'X' | 'Y' | 'Z' | 'C', string>;
   /** Which way the center's routes break: +1 = toward the bottom of the screen. */
   centerBreak: 1 | -1;
+  /** Run play: the designed ball carrier, who sets up beside the QB for the handoff. The others still run routes, so the QB can pass instead. */
+  run?: 'X' | 'Y' | 'Z' | 'C';
 }
 
 export type DefenseCallName = 'man' | 'cover2';

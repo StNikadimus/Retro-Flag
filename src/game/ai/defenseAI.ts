@@ -1,5 +1,5 @@
 import { ATTRIBUTE_EFFECTS, attrFactor, attrValue } from '../config/attributes';
-import { add, clamp, dist, lerp, scale, vec } from '../sim/math';
+import { add, clamp, dist, len, lerp, scale, sub, vec } from '../sim/math';
 import type { Player } from '../sim/types';
 import type { Simulation } from '../sim/Simulation';
 import { interceptPoint, seek, separation } from './steering';
@@ -28,7 +28,13 @@ export function runCoverage(sim: Simulation, p: Player, dt: number): void {
     p.lagPos = add(p.lagPos, scale({ x: r.pos.x - p.lagPos.x, y: r.pos.y - p.lagPos.y }, k));
     const cushion = lerp(sim.t.ai.manCushionStart, sim.t.ai.manCushionMin, clamp(sim.time / 2.5, 0, 1)) * attrFactor(p.attrs.awareness, ATTRIBUTE_EFFECTS.manCushion);
     const inside = p.lagPos.y < sim.field.width / 2 ? 0.5 : -0.5;
-    const target = vec(p.lagPos.x + dOff * cushion, p.lagPos.y + inside);
+    let target = vec(p.lagPos.x + dOff * cushion, p.lagPos.y + inside);
+    // Players pass through each other (no collisions), so the cover man keeps about a body's width
+    // off his receiver by steering instead of standing on top of him.
+    const gap = sim.t.player.separationRadius * 0.9;
+    const off = sub(target, r.pos);
+    const od = len(off);
+    if (od < gap) target = add(r.pos, od > 1e-4 ? scale(off, gap / od) : vec(dOff * gap, 0));
     sim.drive(p, seek(p.pos, target, speed, 5), speed, dt);
     return;
   }
@@ -101,7 +107,12 @@ export function runDefenseInFlight(sim: Simulation, p: Player, dt: number): void
   if (a?.kind === 'man') {
     const r = sim.byId(a.targetId);
     if (r) {
-      sim.drive(p, seek(p.pos, r.pos, speed, 6), speed, dt);
+      // Trail him (no collisions hold anyone off): aware cover men stay tight and contest the catch.
+      const gap = attrValue(p.attrs.awareness, ATTRIBUTE_EFFECTS.manTrailGap, 0.5);
+      const off = sub(p.pos, r.pos);
+      const od = len(off);
+      const spot = od > gap ? add(r.pos, scale(off, gap / od)) : p.pos;
+      sim.drive(p, seek(p.pos, spot, speed, 6), speed, dt);
       return;
     }
   }

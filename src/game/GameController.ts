@@ -5,7 +5,7 @@ import { TUNING } from './config/tuning';
 import { DEFAULT_GESTURES, GestureRecognizer, type GestureEvent } from './input/GestureRecognizer';
 import { Match, formatClock, type NextStep, type PlayOutcome } from './sim/Match';
 import { clamp, type Vec2, type Vec3 } from './sim/math';
-import { PLAY_CALLS, defenseLabel } from './sim/playbook';
+import { ALL_CALLS, PLAY_CALLS, defenseLabel, pickPlayCall } from './sim/playbook';
 import { Rng } from './sim/rng';
 import { Simulation } from './sim/Simulation';
 import { TEAMS, type RosterEntry } from './sim/teams';
@@ -95,7 +95,7 @@ export class GameController {
       clockText: formatClock(rules.periodLengthSeconds),
       downText: '',
       ballOnText: '',
-      playNames: PLAY_CALLS.map((p) => p.name),
+      playNames: ALL_CALLS.map((p) => p.name),
       selectedPlay: this.selectedPlay,
       defenseLabel: '',
       isSet: false,
@@ -231,8 +231,8 @@ export class GameController {
   }
 
   selectPlay(i: number): void {
-    this.selectedPlay = clamp(i, 0, PLAY_CALLS.length - 1);
-    this.sim.setPlayCall(PLAY_CALLS[this.selectedPlay]);
+    this.selectedPlay = clamp(i, 0, ALL_CALLS.length - 1);
+    this.sim.setPlayCall(ALL_CALLS[this.selectedPlay]);
     this.store.set({ selectedPlay: this.selectedPlay });
   }
 
@@ -476,15 +476,20 @@ export class GameController {
   }
 
   private createSim(): Simulation {
-    // The game calls the play: a random one, never the same twice in a row.
-    let next = this.rng.int(PLAY_CALLS.length);
-    if (next === this.selectedPlay) next = (next + 1 + this.rng.int(PLAY_CALLS.length - 1)) % PLAY_CALLS.length;
+    // The game calls the play: a run play 40% of the time where runs are legal, otherwise a pass
+    // play; a random one of its kind, never the same twice in a row.
+    const pick = pickPlayCall(this.rng, this.match.runAllowed(), TUNING.playCalling.runShare, this.selectedPlay);
+    const run = pick.run;
+    let next = pick.index;
     // In a career game the opponent's coach calls their defense and your OC calls the play.
     const coaching = this.activeCoaching();
     let defense: ReturnType<MatchCoaching['opponentDefense']> | undefined;
     let coachNote: string | null = null;
     if (coaching) {
       defense = coaching.opponentDefense();
+    }
+    // On a pass play your OC picks which pass play.
+    if (coaching && defense && !run) {
       const call = coaching.callPlay(this.playContext(), defense, PLAY_CALLS.map((p) => p.name));
       const i = call ? PLAY_CALLS.findIndex((p) => p.name === call.play) : -1;
       if (call && i >= 0) {
@@ -494,7 +499,7 @@ export class GameController {
     }
     this.selectedPlay = next;
     this.store?.set({ selectedPlay: next, coachNote });
-    const setup = this.match.setupFor(PLAY_CALLS[next], this.rng.int(1e9), defense);
+    const setup = this.match.setupFor(ALL_CALLS[next], this.rng.int(1e9), defense);
     this.restAtBreaks();
     const tired = <R extends string>(side: 'home' | 'away', list?: { role: R; number: number; name: string; attrs: Attributes }[]) =>
       list?.map((e) => ({ ...e, attrs: withFatigue(e.attrs, this.fatigue.get(`${side}:${e.number}`) ?? 0) }));

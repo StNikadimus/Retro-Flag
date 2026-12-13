@@ -281,8 +281,20 @@ export class Simulation {
           insideSignFor(p.alignment.y, this.field, this.setup.playCall.centerBreak),
           this.field,
         );
-        return [p.alignment, ...r.waypoints];
+        const path = [p.alignment, ...r.waypoints];
+        // The designed runner's line continues upfield: where he runs after the handoff.
+        if (this.setup.playCall.run === role) {
+          const last = path[path.length - 1];
+          path.push(vec(clamp(last.x + d * 7, 1, this.field.length - 1), last.y));
+        }
+        return path;
       });
+  }
+
+  /** The designed ball carrier of a run play, or null on a pass play. */
+  designedRunner(): Player | null {
+    const role = this.setup.playCall.run;
+    return role ? (this.roleOf(this.setup.offense, role) ?? null) : null;
   }
 
   drainEvents(): SimEvent[] {
@@ -807,9 +819,9 @@ export class Simulation {
       }
       qb.pos.y = clamp(qb.pos.y, 0.8, W - 0.8);
     }
-    // Soft separation: players never overlap and nobody body-checks the ball carrier.
+    // Soft separation (off by default: tuning player.collisions): players never overlap and nobody body-checks the ball carrier.
     const carrier = this.carrier();
-    const n = this.players.length;
+    const n = this.t.player.collisions ? this.players.length : 0;
     for (let i = 0; i < n; i++) {
       for (let j = i + 1; j < n; j++) {
         const a = this.players[i];

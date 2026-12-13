@@ -15,6 +15,8 @@ export const TUNING = {
     carrierLateralSpeed: 5.4,
     lateralAccel: 30,
     separationRadius: 1.0,
+    /** Players push each other apart when they touch. Off: players pass through each other and never get stuck. */
+    collisions: false,
     presnapJogSpeed: 9,
     /** Ball carriers run slower than their top route speed (carrying the ball). */
     carrierSpeedFactor: 0.84,
@@ -54,6 +56,10 @@ export const TUNING = {
     /** Drag distance (CSS px) to throw distance (yards). */
     aimYardsPerPx: 0.17,
     snapTime: 0.28,
+  },
+  playCalling: {
+    /** Share of called plays that are run plays (the rest are pass plays), where a run is legal. */
+    runShare: 0.4,
   },
   handoff: {
     /** Farthest a teammate can be from the QB to be offered a handoff (yards). */

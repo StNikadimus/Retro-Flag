@@ -95,6 +95,8 @@ export class GameScene extends Phaser.Scene {
   private heldFlag!: Phaser.GameObjects.Image;
   private handoffGfx!: Phaser.GameObjects.Graphics;
   private handoffLabel!: Phaser.GameObjects.Text;
+  /** 'RUN' over the designed runner's arrow on a run play, before a handoff is chosen. */
+  private runLabel!: Phaser.GameObjects.Text;
   private lastSim: Simulation | null = null;
   private lastScreen = '';
   private pulledBy: number | null = null;
@@ -132,6 +134,11 @@ export class GameScene extends Phaser.Scene {
     this.handoffGfx = this.add.graphics().setDepth(30500);
     this.handoffLabel = this.add
       .text(0, 0, 'HANDOFF', { fontFamily: PIXEL_FONT, fontSize: '16px', color: '#ffffff', stroke: '#000000', strokeThickness: 5 })
+      .setOrigin(0.5, 1)
+      .setDepth(30501)
+      .setVisible(false);
+    this.runLabel = this.add
+      .text(0, 0, 'RUN', { fontFamily: PIXEL_FONT, fontSize: '16px', color: '#ffd23f', stroke: '#000000', strokeThickness: 5 })
       .setOrigin(0.5, 1)
       .setDepth(30501)
       .setVisible(false);
@@ -182,8 +189,11 @@ export class GameScene extends Phaser.Scene {
     const r = this.routeGfx;
     r.clear();
     if (!showRoutes) return;
-    // Bold route lines: dark outline, bright line, arrowhead at the end.
+    // Bold route lines: dark outline, bright line, arrowhead at the end. On a run play the
+    // designed runner's line is blue so you can see who takes the handoff.
+    const runner = sim.designedRunner();
     for (const path of sim.routePreview()) {
+      const isRunner = !!runner && path[0].x === runner.alignment.x && path[0].y === runner.alignment.y;
       const pts = path.map((p) => ({ x: p.x * PX, y: p.y * PY }));
       const end = pts[pts.length - 1];
       const prev = pts[pts.length - 2];
@@ -195,8 +205,8 @@ export class GameScene extends Phaser.Scene {
         r.fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
       };
       for (const [width, color, alpha] of [
-        [9, 0x0b2a0b, 0.7],
-        [5, 0x7cff4f, 1],
+        [9, isRunner ? 0x0b1a3a : 0x0b2a0b, 0.7],
+        [5, isRunner ? 0x4fb3ff : 0x7cff4f, 1],
       ] as const) {
         r.lineStyle(width, color, alpha);
         r.beginPath();
@@ -366,6 +376,13 @@ export class GameScene extends Phaser.Scene {
       g.fillStyle(chosen ? 0xffffff : 0xffd23f, 1);
       tri(9, 13, 0);
       g.fillRect(x - 3, tip - 26, 6, 13);
+    }
+    const designed = sim.designedRunner();
+    const showRun = !chosen && !!designed && targets.includes(designed);
+    this.runLabel.setVisible(showRun);
+    if (showRun) {
+      const { x, y } = this.arrowAt(designed!);
+      this.runLabel.setPosition(x, y - 30 + bob);
     }
     this.handoffLabel.setVisible(!!chosen);
     if (chosen) {

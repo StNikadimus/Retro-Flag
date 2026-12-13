@@ -1,5 +1,6 @@
 import type { ConversionOption, RulesConfig } from '../config/rules';
 import { Field } from './field';
+import { TUNING } from '../config/tuning';
 import { clamp } from './math';
 import { Rng } from './rng';
 import { TEAMS } from './teams';
@@ -135,6 +136,13 @@ export class Match {
 
   tick(liveSeconds: number): void {
     this.clock = Math.max(0, this.clock - liveSeconds * this.rules.liveClockScale);
+  }
+
+  /** Your offense may run from the current line of scrimmage (it is not inside a no-run zone). */
+  runAllowed(): boolean {
+    const L = this.los;
+    const d = this.field.dir('home');
+    return !this.field.noRunZones('home').some(([a, b]) => (d > 0 ? L >= a && L < b : L > a && L <= b));
   }
 
   /** `defenseCall` comes from the opponent's coach in career games; otherwise a coin flip. */
@@ -305,9 +313,10 @@ export class Match {
     const noRun = this.rules.noRunZoneDepth;
     if (toGoal <= noRun || (beforeMidfield && toGo <= noRun && toGo > 0)) return false;
     const yards = beforeMidfield ? toGo : toGoal;
+    // Same split as your own play calls: 40% runs where a run is legal; fewer when a long last down needs a pass.
     const last = down >= this.rules.downsPerSeries;
-    const p = yards <= 10 ? (last ? 0.25 : 0.5) : yards <= 18 ? (last ? 0.05 : 0.22) : 0.08;
-    return this.rng.chance(p);
+    const share = TUNING.playCalling.runShare;
+    return this.rng.chance(last && yards > 10 ? share * 0.4 : share);
   }
 
   /** Simulates a CPU possession play-by-play with the same downs rules. */

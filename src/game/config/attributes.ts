@@ -30,6 +30,8 @@ export const ATTRIBUTE_EFFECTS = {
   manLag: [1.4, 0.4] as const,
   /** Awareness: man-coverage cushion factor; aware cover men play tighter. */
   manCushion: [1.35, 0.8] as const,
+  /** Awareness: yards a man-cover defender trails his receiver while the ball is in the air; aware ones stay tight and contest the catch. */
+  manTrailGap: [0.9, 0.05] as const,
   /** Awareness: how far ahead a pursuer leads the carrier (intercept angle), 0..1 of full lead. */
   pursuitLead: [0.35, 1] as const,
   /** Awareness: interception chance factor (reading the throw). */
