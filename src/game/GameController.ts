@@ -337,6 +337,8 @@ export class GameController {
   snap(): boolean {
     if (this.screen !== 'presnap') return false;
     this.sim.snap();
+    // Tutorial: the automatic pass to the 2ND QB is never dropped, so a lesson is not lost before it starts.
+    if (this.tutorial) this.sim.surePitches = true;
     const kind = playKind(this.sim.setup.playCall);
     if (this.userPicked === kind && kind === 'run') this.tutorialSignal('pickRun');
     if (this.userPicked === kind && kind === 'doubleQb') this.tutorialSignal('pickDqb');
@@ -693,7 +695,10 @@ export class GameController {
       const last = sim.passes[sim.passes.length - 1];
       const q2 = sim.secondQb();
       if (q2 && catcher === q2 && thrower?.role === 'QB') this.tutorialSignal('toQb2');
-      else if (q2 && thrower === q2 && catcher.role === 'QB') this.tutorialSignal('backToQb1');
+      // Only a backward pass back counts (the lesson teaches that backward passes are always legal).
+      else if (q2 && thrower === q2 && catcher.role === 'QB') {
+        if (!last?.forward) this.tutorialSignal('backToQb1');
+      }
       else if (q2 && thrower === q2 && last?.forward) this.tutorialSignal('qb2Catch');
       if (last?.forward) {
         this.tutorialCatchX = catcher.pos.x;

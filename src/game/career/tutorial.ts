@@ -66,7 +66,7 @@ export const LESSONS: Lesson[] = [
   { id: 'dqb', title: 'DOUBLE QB', text: 'Tap PLAY, pick DOUBLE QB, snap. The QB passes back to the 2ND QB by himself.', done: ['pickDqb', 'toQb2'] },
   { id: 'dqbRun', title: '2ND QB RUNS', text: 'Once the 2ND QB has it, swipe forward. Unlike the QB, he may run with it.', done: ['toQb2', 'qb2Run'], play: 'DOUBLE QB' },
   { id: 'dqbPass', title: '2ND QB THROWS', text: 'Once the 2ND QB has it, pull back and throw forward to a receiver.', done: ['toQb2', 'qb2Catch'], play: 'DOUBLE QB' },
-  { id: 'dqbBack', title: 'PASS IT BACK', text: "Once the 2ND QB has it, tap your QB's arrow. Backward passes are always legal.", done: ['toQb2', 'backToQb1'], play: 'DOUBLE QB' },
+  { id: 'dqbBack', title: 'PASS IT BACK', text: 'The 2ND QB gets the ball. Wait until your QB is behind him and his arrow turns GREEN, then tap it.', done: ['toQb2', 'backToQb1'], play: 'DOUBLE QB' },
   { id: 'oneForward', title: 'PASS RULES', text: 'One forward pass a play, only from behind the line. Run the 2ND QB past it, then try to throw.', done: ['illegalBlocked'], play: 'DOUBLE QB' },
   { id: 'challenge', title: 'CHALLENGE', text: 'Score! Run one HANDOFF play and one DOUBLE QB play on the way.', done: ['handoff', 'toQb2', 'touchdown'], acrossPlays: true, yardsToGoal: 14 },
 ];

@@ -65,3 +65,42 @@ describe('tutorial: picked plays start by themselves', () => {
     expect((c as unknown as { tutorial: { justDone: string | null } }).tutorial.justDone).toBe('DOUBLE QB');
   });
 });
+
+describe('tutorial: PASS IT BACK', () => {
+  const start = (seed: number) => {
+    const c = new GameController(undefined, seed);
+    c.startTutorial(setup(), ['dqbBack']);
+    const step = (sec: number, stop = () => false) => {
+      for (let i = 0; i < sec * 60 && !stop(); i++) c.update(1 / 60, i * 16);
+    };
+    step(5, () => c.sim.isSet());
+    c.snap();
+    step(4, () => c.sim.carrier() === c.sim.secondQb() || c.sim.phase !== 'live');
+    return { c, step, done: () => (c as unknown as { tutorial: { justDone: string | null } }).tutorial.justDone };
+  };
+
+  it('the 2ND QB always gets the ball in the lesson; the green (backward) arrow completes it', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const { c, step, done } = start(seed);
+      const qb = c.sim.qb()!;
+      expect(c.sim.carrier(), `seed ${seed}`).toBe(c.sim.secondQb());
+      step(3, () => c.pitchTargets().some((t) => t.id === qb.id && !t.forward));
+      expect(c.pitchTargets().find((t) => t.id === qb.id)?.forward).toBe(false);
+      qb.attrs.catching = 1;
+      expect(c.tapArrow(qb.id)).toBe(true);
+      step(3, () => done() !== null || c.sim.phase !== 'live');
+      expect(done(), `seed ${seed}`).toBe('PASS IT BACK');
+    }
+  });
+
+  it('a forward pass to the QB (yellow arrow) does not count', () => {
+    const { c, step, done } = start(2);
+    const qb = c.sim.qb()!;
+    const t = c.pitchTargets().find((x) => x.id === qb.id);
+    expect(t?.forward).toBe(true);
+    qb.attrs.catching = 1;
+    c.tapArrow(qb.id);
+    step(3, () => c.sim.phase !== 'live' || c.sim.carrier() === qb);
+    expect(done()).toBeNull();
+  });
+});

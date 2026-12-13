@@ -95,6 +95,8 @@ export class Simulation {
    * plays on by the normal rules). Null on other plays.
    */
   autoPitch: 'pending' | 'done' | 'failed' | null = null;
+  /** Tutorial: backward passes are always caught (set by the controller). */
+  surePitches = false;
   /** The ball has been carried past the line of scrimmage this play. */
   crossedLos = false;
   /** Every pass this play, in order: passer, release spot, target and direction. */
@@ -1206,7 +1208,7 @@ export class Simulation {
       if (p.team === this.setup.offense) {
         let pc = c.base * (c.floor + (1 - c.floor) * p.attrs.catching) * prox;
         const last = this.passes[this.passes.length - 1];
-        if (last && !last.forward) pc = 1 - (1 - pc) * c.pitchDropShare;
+        if (last && !last.forward) pc = this.surePitches ? 1 : 1 - (1 - pc) * c.pitchDropShare;
         const opp = this.nearestOpponent(p);
         if (opp) {
           const od = dist(opp.pos, p.pos);
