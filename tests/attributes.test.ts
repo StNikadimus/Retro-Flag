@@ -128,7 +128,10 @@ describe('throwing', () => {
       const aim = s.clampAim({ x: qb.pos.x + 80, y: qb.pos.y });
       return aim.x - qb.pos.x;
     };
-    expect(far(strong)).toBeGreaterThan(far(weak) + 3);
+    expect(far(strong)).toBeGreaterThan(far(weak) + 15);
+    // A weak arm cannot throw across the field; a strong one still goes deep.
+    expect(far(weak)).toBeLessThan(28);
+    expect(far(strong)).toBeGreaterThan(42);
     expect(strong.throwSpeed()).toBeGreaterThan(weak.throwSpeed());
     // Same 20-yard target: the strong arm gets it there sooner.
     const flight = (s: Simulation) => {

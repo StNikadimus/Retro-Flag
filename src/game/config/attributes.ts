@@ -37,8 +37,11 @@ export const ATTRIBUTE_EFFECTS = {
   /** Awareness: interception chance factor (reading the throw). */
   interceptRead: [0.6, 1.15] as const,
 
-  /** Throw power: longest throw and ball speed. */
-  throwDistance: [0.8, 1.15] as const,
+  /**
+   * Throw power: longest throw (factor on pass.maxDistance, 42 yards) and ball speed.
+   * Rating 30 ≈ 26 yd, 50 ≈ 32 yd, 70 ≈ 39 yd, 90 ≈ 45 yd, 99 ≈ 48 yd.
+   */
+  throwDistance: [0.4, 1.15] as const,
   throwSpeed: [0.85, 1.15] as const,
   /** Throw accuracy: scatter per yard of throw distance (0.08 = up to 8% of the distance). */
   throwScatter: 0.08,
