@@ -78,6 +78,8 @@ export interface Career {
   teamName: string;
   teamAbbr: string;
   teamColor: string;
+  /** Kit id last picked on the pre-game screen. */
+  kit?: string;
   stage: CareerStage;
   /** The free starting players, in the order they were given. */
   starters: string[];

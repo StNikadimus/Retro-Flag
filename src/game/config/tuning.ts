@@ -137,8 +137,8 @@ export const TUNING = {
     steerYardsPerPx: 0.06,
   },
   camera: {
-    /** Yards visible above / below the field so the whole width (sideline to sideline) fits. */
-    marginTop: 3.2,
+    /** Yards visible above / below the field: the whole width fits, plus a strip of the stands above the top sideline. */
+    marginTop: 6.6,
     marginBottom: 1.2,
     lookahead: 7,
     smoothing: 4,

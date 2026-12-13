@@ -125,6 +125,7 @@ export class Simulation {
         role: e.role,
         number: e.number,
         name: e.name,
+        look: e.look,
         pos,
         vel: vec(),
         facing: dirT,

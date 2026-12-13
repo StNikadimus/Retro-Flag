@@ -57,6 +57,8 @@ export interface Player {
   team: TeamSide;
   role: Role;
   number: number;
+  /** Player Library id whose look the renderer draws (career only). */
+  look?: string;
   name: string;
   pos: Vec2;
   vel: Vec2;

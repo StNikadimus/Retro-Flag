@@ -21,6 +21,8 @@ export interface RosterEntry<R> {
   number: number;
   name: string;
   attrs: Attributes;
+  /** Player Library id, for drawing the player's own look (career). */
+  look?: string;
 }
 
 export const HOME_OFFENSE: RosterEntry<OffenseRole>[] = [

@@ -1,0 +1,438 @@
+{
+  "format": "retro-flag-team-library",
+  "version": 1,
+  "keyColors": {
+    "skin": {
+      "base": "#e0ac7e",
+      "shade": "#b9835a"
+    },
+    "hair": {
+      "base": "#3b2a1a",
+      "shade": "#24180c"
+    },
+    "jersey": {
+      "base": "#c8423a",
+      "shade": "#96312b"
+    },
+    "jersey2": {
+      "base": "#f4f4f4",
+      "shade": "#c6c6c6"
+    },
+    "number": {
+      "base": "#ffe14d",
+      "shade": "#c9ad2c"
+    },
+    "numberOutline": {
+      "base": "#3a2a10",
+      "shade": "#241a0a"
+    },
+    "pants": {
+      "base": "#e9e2cc",
+      "shade": "#bab39e"
+    },
+    "pants2": {
+      "base": "#3b4a8a",
+      "shade": "#2a3563"
+    },
+    "socks": {
+      "base": "#dcdcd2",
+      "shade": "#a9a99f"
+    },
+    "shoes": {
+      "base": "#1d1d1d",
+      "shade": "#0e0e0e"
+    },
+    "accessory": {
+      "base": "#3fb6e8",
+      "shade": "#2a86ad"
+    },
+    "flag": {
+      "base": "#ffd23f",
+      "shade": "#c9a32f"
+    }
+  },
+  "teams": [
+    {
+      "id": "team_xrri3xtdw9",
+      "name": "Domžale Tigers",
+      "shortName": null,
+      "abbr": "DOŽ",
+      "colors": {
+        "primary": "#f47b20",
+        "secondary": "#1a1a1a"
+      },
+      "logo": "assets/sprites/logos/team_xrri3xtdw9.png",
+      "stadium": {
+        "name": "Domžale Tigers Field",
+        "pattern": "stripes",
+        "field": "#2f7d3e",
+        "field2": "#2a7038",
+        "lines": "#f4f4f0",
+        "endzone": "#f47b20",
+        "endzoneText": "name",
+        "midfieldLogo": false,
+        "crowd": "some",
+        "sky": "night"
+      },
+      "kits": [
+        {
+          "id": "uni_hfyambe2uy",
+          "name": "Domžale Tigers home",
+          "kind": "home",
+          "colors": {
+            "jersey": "#f47b20",
+            "jersey2": "#f47b20",
+            "number": "#1a1a1a",
+            "numberOutline": "#8a4110",
+            "pants": "#1a1a1a",
+            "pants2": "#1a1a1a",
+            "socks": "#1a1a1a",
+            "accessory": "#3a3a3a",
+            "flag": "#f2f2f2"
+          }
+        },
+        {
+          "id": "uni_ytuys2ixdk",
+          "name": "Domžale Tigers away",
+          "kind": "away",
+          "colors": {
+            "jersey": "#1a1a1a",
+            "jersey2": "#1a1a1a",
+            "number": "#f47b20",
+            "numberOutline": "#864412",
+            "pants": "#f47b20",
+            "pants2": "#f47b20",
+            "socks": "#1a1a1a",
+            "accessory": "#1a1a1a",
+            "flag": "#f47b20"
+          }
+        }
+      ],
+      "activeKit": "uni_hfyambe2uy"
+    },
+    {
+      "id": "team_j86bof0i03",
+      "name": "Velenje Black Miners",
+      "shortName": "",
+      "abbr": "VBM",
+      "colors": {
+        "primary": "#ffd23f",
+        "secondary": "#1a1a1a",
+        "accent": "#6b2fa0"
+      },
+      "logo": "assets/sprites/logos/team_j86bof0i03.png",
+      "stadium": {
+        "name": "Rudnik",
+        "pattern": "stripes",
+        "field": "#2f7d3e",
+        "field2": "#2a7038",
+        "lines": "#f4f4f0",
+        "endzone": "#ffd23f",
+        "endzoneText": "name",
+        "midfieldLogo": false,
+        "crowd": "packed",
+        "sky": "dusk"
+      },
+      "kits": [
+        {
+          "id": "uni_lpc4ye4sju",
+          "name": "Velenje Black Miners home",
+          "kind": "home",
+          "colors": {
+            "jersey": "#ffd23f",
+            "jersey2": "#1a1a1a",
+            "number": "#1a1a1a",
+            "numberOutline": "#8c7423",
+            "pants": "#1a1a1a",
+            "pants2": "#ffd23f",
+            "socks": "#1a1a1a",
+            "accessory": "#1a1a1a",
+            "flag": "#1a1a1a"
+          }
+        },
+        {
+          "id": "uni_zpgvttubbk",
+          "name": "Velenje Black Miners away",
+          "kind": "away",
+          "colors": {
+            "jersey": "#1a1a1a",
+            "jersey2": "#1a1a1a",
+            "number": "#ffd23f",
+            "numberOutline": "#8c7423",
+            "pants": "#ffd23f",
+            "pants2": "#ffd23f",
+            "socks": "#1a1a1a",
+            "accessory": "#1a1a1a",
+            "flag": "#1a1a1a"
+          }
+        },
+        {
+          "id": "uni_15o7zn9prv",
+          "name": "Velenje Black Miners alternate",
+          "kind": "alternate",
+          "colors": {
+            "jersey": "#f4f4f0",
+            "jersey2": "#f4f4f0",
+            "number": "#ffd23f",
+            "numberOutline": "#8c7423",
+            "pants": "#1a1a1a",
+            "pants2": "#1a1a1a",
+            "socks": "#f4f4f0",
+            "accessory": "#f4f4f0",
+            "flag": "#1a1a1a"
+          }
+        }
+      ],
+      "activeKit": "uni_lpc4ye4sju"
+    }
+  ],
+  "looks": {
+    "pl_0y6ltqze74": {
+      "sheet": "assets/sprites/players/pool/pl_0y6ltqze74.png",
+      "frames": {
+        "idle": 2,
+        "stance": 1,
+        "run": 4,
+        "run_up": 4,
+        "run_down": 4,
+        "throw": 3,
+        "reach": 2,
+        "catch": 3,
+        "dive": 4,
+        "spin": 6,
+        "dip": 2,
+        "flag_pull": 3,
+        "celebrate": 4,
+        "stumble": 2
+      }
+    },
+    "pl_cpkm3ujj59": {
+      "sheet": "assets/sprites/players/pool/pl_cpkm3ujj59.png",
+      "frames": {
+        "idle": 2,
+        "stance": 1,
+        "run": 4,
+        "run_up": 4,
+        "run_down": 4,
+        "throw": 3,
+        "reach": 2,
+        "catch": 3,
+        "dive": 4,
+        "spin": 6,
+        "dip": 2,
+        "flag_pull": 3,
+        "celebrate": 4,
+        "stumble": 2
+      }
+    },
+    "pl_rpveaqk1bk": {
+      "sheet": "assets/sprites/players/pool/pl_rpveaqk1bk.png",
+      "frames": {
+        "idle": 2,
+        "stance": 1,
+        "run": 4,
+        "run_up": 4,
+        "run_down": 4,
+        "throw": 3,
+        "reach": 2,
+        "catch": 3,
+        "dive": 4,
+        "spin": 6,
+        "dip": 2,
+        "flag_pull": 3,
+        "celebrate": 4,
+        "stumble": 2
+      }
+    },
+    "pl_ralyn7s2sz": {
+      "sheet": "assets/sprites/players/pool/pl_ralyn7s2sz.png",
+      "frames": {
+        "idle": 2,
+        "stance": 1,
+        "run": 4,
+        "run_up": 4,
+        "run_down": 4,
+        "throw": 3,
+        "reach": 2,
+        "catch": 3,
+        "dive": 4,
+        "spin": 6,
+        "dip": 2,
+        "flag_pull": 3,
+        "celebrate": 4,
+        "stumble": 2
+      }
+    },
+    "pl_xjpk9oa49p": {
+      "sheet": "assets/sprites/players/pool/pl_xjpk9oa49p.png",
+      "frames": {
+        "idle": 2,
+        "stance": 1,
+        "run": 4,
+        "run_up": 4,
+        "run_down": 4,
+        "throw": 3,
+        "reach": 2,
+        "catch": 3,
+        "dive": 4,
+        "spin": 6,
+        "dip": 2,
+        "flag_pull": 3,
+        "celebrate": 4,
+        "stumble": 2
+      }
+    },
+    "pl_l4iq5conp2": {
+      "sheet": "assets/sprites/players/pool/pl_l4iq5conp2.png",
+      "frames": {
+        "idle": 2,
+        "stance": 1,
+        "run": 4,
+        "run_up": 4,
+        "run_down": 4,
+        "throw": 3,
+        "reach": 2,
+        "catch": 3,
+        "dive": 4,
+        "spin": 6,
+        "dip": 2,
+        "flag_pull": 3,
+        "celebrate": 4,
+        "stumble": 2
+      }
+    },
+    "pl_25dl1tmi8v": {
+      "sheet": "assets/sprites/players/pool/pl_25dl1tmi8v.png",
+      "frames": {
+        "idle": 2,
+        "stance": 1,
+        "run": 4,
+        "run_up": 4,
+        "run_down": 4,
+        "throw": 3,
+        "reach": 2,
+        "catch": 3,
+        "dive": 4,
+        "spin": 6,
+        "dip": 2,
+        "flag_pull": 3,
+        "celebrate": 4,
+        "stumble": 2
+      }
+    },
+    "pl_m19da7pe5t": {
+      "sheet": "assets/sprites/players/pool/pl_m19da7pe5t.png",
+      "frames": {
+        "idle": 2,
+        "stance": 1,
+        "run": 4,
+        "run_up": 4,
+        "run_down": 4,
+        "throw": 3,
+        "reach": 2,
+        "catch": 3,
+        "dive": 4,
+        "spin": 6,
+        "dip": 2,
+        "flag_pull": 3,
+        "celebrate": 4,
+        "stumble": 2
+      }
+    },
+    "pl_ugqopds6zi": {
+      "sheet": "assets/sprites/players/pool/pl_ugqopds6zi.png",
+      "frames": {
+        "idle": 2,
+        "stance": 1,
+        "run": 4,
+        "run_up": 4,
+        "run_down": 4,
+        "throw": 3,
+        "reach": 2,
+        "catch": 3,
+        "dive": 4,
+        "spin": 6,
+        "dip": 2,
+        "flag_pull": 3,
+        "celebrate": 4,
+        "stumble": 2
+      }
+    },
+    "pl_b46vus5e0r": {
+      "sheet": "assets/sprites/players/pool/pl_b46vus5e0r.png",
+      "frames": {
+        "idle": 2,
+        "stance": 1,
+        "run": 4,
+        "run_up": 4,
+        "run_down": 4,
+        "throw": 3,
+        "reach": 2,
+        "catch": 3,
+        "dive": 4,
+        "spin": 6,
+        "dip": 2,
+        "flag_pull": 3,
+        "celebrate": 4,
+        "stumble": 2
+      }
+    },
+    "pl_7bgd3iow06": {
+      "sheet": "assets/sprites/players/pool/pl_7bgd3iow06.png",
+      "frames": {
+        "idle": 2,
+        "stance": 1,
+        "run": 4,
+        "run_up": 4,
+        "run_down": 4,
+        "throw": 3,
+        "reach": 2,
+        "catch": 3,
+        "dive": 4,
+        "spin": 6,
+        "dip": 2,
+        "flag_pull": 3,
+        "celebrate": 4,
+        "stumble": 2
+      }
+    },
+    "pl_xohi1gx692": {
+      "sheet": "assets/sprites/players/pool/pl_xohi1gx692.png",
+      "frames": {
+        "idle": 2,
+        "stance": 1,
+        "run": 4,
+        "run_up": 4,
+        "run_down": 4,
+        "throw": 3,
+        "reach": 2,
+        "catch": 3,
+        "dive": 4,
+        "spin": 6,
+        "dip": 2,
+        "flag_pull": 3,
+        "celebrate": 4,
+        "stumble": 2
+      }
+    },
+    "pl_86ffz8gxk9": {
+      "sheet": "assets/sprites/players/pool/pl_86ffz8gxk9.png",
+      "frames": {
+        "idle": 2,
+        "stance": 1,
+        "run": 4,
+        "run_up": 4,
+        "run_down": 4,
+        "throw": 3,
+        "reach": 2,
+        "catch": 3,
+        "dive": 4,
+        "spin": 6,
+        "dip": 2,
+        "flag_pull": 3,
+        "celebrate": 4,
+        "stumble": 2
+      }
+    }
+  }
+}

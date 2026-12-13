@@ -11,13 +11,16 @@ import { MatchCoaching, type Personnel } from '../../game/career/coaching/playca
 import { assignCoach, careerChemistry, careerStaff, findCoach, loadCoachLibrary, type CoachLibrary } from '../../game/career/coaching/staff';
 import type { CoachRole } from '../../game/career/coaching/schema';
 import type { Staff } from '../../game/career/coaching/coach';
+import { loadTeamLibrary, pickKits, teamByName, type TeamLibrary } from '../../game/looks/teamLibrary';
+import type { MatchLooks } from '../../game/render/looks';
 
 export type CareerView =
   | { kind: 'main' }
   | { kind: 'roster' }
   | { kind: 'player'; id: string; from: 'roster' | 'draft' | 'report' | 'main' }
   | { kind: 'staff' }
-  | { kind: 'coach'; id: string };
+  | { kind: 'coach'; id: string }
+  | { kind: 'pregame' };
 
 export interface CareerState {
   /** The front screen while no career is open: the save selector (always first at launch) or exhibition. */
@@ -225,10 +228,22 @@ class CareerStore {
     if (!s) return this.toast('Fill all five lineup spots first.', 'bad');
     s.defense = trainingDefense(pool, career.roster);
     if (career.stage !== 'tutorial') this.commit({ ...career, stage: 'tutorial' });
-    c.startTutorial(s);
+    void this.matchLooks(career, s.away).then((looks) => {
+      s.looks = looks;
+      c.startTutorial(s);
+    });
   }
 
-  playMatch() {
+  /** Opens the pre-game screen (kits), or says why the match cannot start yet. */
+  preGame() {
+    const { career, pool } = this.state;
+    if (!career || !pool) return;
+    if (!simOffense(career, pool)) return this.toast(`Fill all ${CAREER_CONFIG.lineupSize} lineup spots before playing.`, 'bad');
+    this.go({ kind: 'pregame' });
+  }
+
+  /** Starts the next match in the kits picked on the pre-game screen. */
+  async playMatch(kits: { home?: string; away?: string } = {}) {
     const { career, pool } = this.state;
     const c = this.controller;
     if (!career || !pool || !c) return;
@@ -236,7 +251,16 @@ class CareerStore {
     const s = this.setup(career, pool, opp);
     if (!s) return this.toast(`Fill all ${CAREER_CONFIG.lineupSize} lineup spots before playing.`, 'bad');
     s.coaching = this.coaching(career, pool, opp);
+    if (kits.home && kits.home !== career.kit) this.commit({ ...career, kit: kits.home });
+    s.looks = await this.matchLooks(career, opp, kits);
+    this.go({ kind: 'main' });
     c.startCareerGame(s);
+  }
+
+  /** Teams, kits, player looks and stadium for a match (your stadium). */
+  async matchLooks(career: Career, opp: { name: string; abbr: string }, kits: { home?: string; away?: string } = {}): Promise<MatchLooks> {
+    const lib = await loadTeamLibrary(import.meta.env.BASE_URL ?? './');
+    return matchLooksFrom(lib, career, opp, kits);
   }
 
   /** Fills empty lineup spots with the best fits. */
@@ -247,3 +271,12 @@ class CareerStore {
 
 export const careerStore = new CareerStore();
 export const useCareer = (): CareerState => useSyncExternalStore(careerStore.subscribe, careerStore.get);
+
+/** Both teams and their kits: yours (last pick or the team's default) and theirs (picked to stand out). */
+export function matchLooksFrom(lib: TeamLibrary | null, career: Career, opp: { name: string; abbr: string }, kits: { home?: string; away?: string } = {}): MatchLooks {
+  const home = teamByName(lib, career.teamName, career.teamAbbr, career.teamColor);
+  const away = teamByName(lib, opp.name, opp.abbr);
+  const picked = pickKits(home, away, kits.home ?? career.kit);
+  const awayKit = away.kits.find((k) => k.id === kits.away) ?? picked.away;
+  return { lib, home: { team: home, kit: picked.home }, away: { team: away, kit: awayKit }, venue: home };
+}

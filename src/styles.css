@@ -1592,3 +1592,27 @@ body,
 .upg-attrs.all .upg-bar { height: 0.8em; }
 .upg-attrs.all .upg-all { grid-column: 1 / -1; }
 .cr-screen.upg { overflow-y: auto; overflow-x: hidden; touch-action: pan-y; }
+
+/* ---------- Pre-game screen: both teams in their kits ---------- */
+.pg-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr minmax(10em, 0.8fr) 1fr; align-items: center; gap: 1em; }
+.pg-col { display: flex; flex-direction: column; align-items: center; gap: 0.6em; min-width: 0; }
+.pg-fig { position: relative; height: 38vh; aspect-ratio: 24 / 32; display: flex; justify-content: center; }
+.pg-fig canvas { position: relative; z-index: 1; width: 100%; height: 100%; image-rendering: pixelated; }
+.pg-fig canvas.flip { transform: scaleX(-1); }
+.pg-ground { position: absolute; bottom: -0.2em; left: -12%; right: -12%; height: 9%; background: rgba(0, 0, 0, 0.28); }
+.pg-team { text-align: center; min-width: 0; width: 100%; }
+.pg-name { font-size: 1.15em; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-sub { opacity: 0.75; margin: 0.25em 0 0.35em; }
+.pg-row { display: flex; justify-content: center; gap: 0.6em; align-items: center; line-height: 1.5; }
+.pg-row .stars { font-size: 1.1em; }
+.pg-mid { display: flex; flex-direction: column; align-items: stretch; gap: 0.8em; }
+.pg-kits { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6em; padding: 1em 0.7em 0.7em; }
+.pg-kit { display: flex; flex-direction: column; align-items: center; gap: 0.35em; padding: 0.6em 0.3em; font: inherit; color: inherit; background: rgba(0, 0, 0, 0.2); border: 3px solid currentColor; cursor: pointer; }
+.pg-kit:disabled { opacity: 0.6; cursor: default; }
+.pg-kit:not(:disabled):active { transform: translateY(2px); }
+.pg-swatch { width: 2.2em; height: 1.6em; border: 0.35em solid; box-shadow: 0 0 0 2px #000; }
+.pg-kind { font-size: 1em; }
+.pg-of { font-size: 0.8em; opacity: 0.75; }
+.pg-venue { text-align: center; font-size: 0.8em; opacity: 0.75; line-height: 1.4; }
+.pg-buttons { justify-content: flex-end; }
+.pg-buttons .mm-btn { width: auto; padding: 0 2.4em; }

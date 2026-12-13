@@ -14,6 +14,7 @@ import { MatchStatsTracker, type PlayerStats } from './career/stats';
 import { LESSONS, Tutorial } from './career/tutorial';
 import type { CoachingLog, MatchCoaching, PlayContext } from './career/coaching/playcalling';
 import { Store, type GameMode, type Screen } from '../ui/store';
+import type { MatchLooks } from './render/looks';
 
 /** A career game or the tutorial: the user's lineup, team names and opponent strength. */
 export interface CareerGameSetup {
@@ -28,6 +29,8 @@ export interface CareerGameSetup {
   away: { name: string; abbr: string; strength: number };
   /** Coaching staff decisions for this match (OC play calls, opponent defense, DC in CPU drives). */
   coaching?: MatchCoaching;
+  /** Kits, player looks and stadium for the renderer. */
+  looks?: MatchLooks;
 }
 
 export interface CareerGameResult {
@@ -452,6 +455,11 @@ export class GameController {
       this.setScreen('result');
     }
     this.pushHud();
+  }
+
+  /** Kits, player looks and stadium of the current career game or tutorial (null in exhibition). */
+  get matchLooks(): MatchLooks | null {
+    return this.mode === 'exhibition' ? null : (this.careerGame?.looks ?? null);
   }
 
   // ------------------------------------------------------------ internals

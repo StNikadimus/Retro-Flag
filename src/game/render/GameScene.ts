@@ -5,6 +5,7 @@ import type { Simulation } from '../sim/Simulation';
 import type { Player, SimEvent } from '../sim/types';
 import { BALL_DRAW_SCALE, PLAYER_DRAW_SCALE as S, PX_PER_YARD as PY, PX_PER_YARD_X as PX, playerTextureKey, type ImageAsset, type PlayerAnim } from './assetManifest';
 import { PIXEL_FONT, drawField } from './FieldRenderer';
+import { kitFigureTextures, kitFlagTexture, logoTexture, lookTextures, type MatchLooks } from './looks';
 import { createPlayerAnims, generatePlaceholders } from './placeholders';
 
 /**
@@ -51,13 +52,17 @@ class PlayerView {
     this.flags = [0, 1].map(() => scene.add.image(0, 0, `flag_${p.team}`).setOrigin(0.5, 0).setScale(S));
   }
 
+  /** Texture prefix of this player's look and kit (career), or null for the team placeholder. */
+  prefix: string | null = null;
+  flagKey: string | null = null;
+
   sync(p: Player, sim: Simulation): void {
     const x = Math.round(p.pos.x * PX);
     const y = Math.round(p.pos.y * PY);
     this.shadow.setPosition(x, y);
     this.sprite.setPosition(x, y + 1).setDepth(y);
     const anim = chooseAnim(p, sim);
-    const key = playerTextureKey(p.team, anim);
+    const key = this.prefix ? `${this.prefix}_${anim}` : playerTextureKey(p.team, anim);
     if (this.sprite.anims.currentAnim?.key !== key) this.sprite.play(key);
     if (anim === 'dive') {
       // Point the diving body along the dive direction (as seen on screen).
@@ -70,6 +75,8 @@ class PlayerView {
     }
     const crouch = anim === 'dip' ? 3 : 0;
     this.flags.forEach((f, i) => {
+      const fk = this.flagKey ?? `flag_${p.team}`;
+      if (f.texture.key !== fk) f.setTexture(fk);
       f.setVisible(p.hasFlags);
       f.setPosition(x + (i === 0 ? -5 : 5) * S, y + (-12 + crouch) * S).setDepth(y + (i === 0 ? -0.5 : 0.5));
     });
@@ -101,6 +108,11 @@ export class GameScene extends Phaser.Scene {
   private lastScreen = '';
   private pulledBy: number | null = null;
   private camX = 0;
+  /** Looks of the current match; texture prefixes by `team|look` ('team|' = kit stand-in). */
+  private looks: MatchLooks | null | undefined = undefined;
+  private prefixes = new Map<string, string>();
+  private flagKeys: Partial<Record<string, string>> = {};
+  private fieldObjs: Phaser.GameObjects.GameObject[] = [];
 
   constructor(
     private readonly controller: GameController,
@@ -121,7 +133,7 @@ export class GameScene extends Phaser.Scene {
     generatePlaceholders(this);
     createPlayerAnims(this);
     const sim = this.controller.sim;
-    drawField(this, sim.field);
+    this.fieldObjs = drawField(this, sim.field);
     this.markGfx = this.add.graphics().setDepth(-80);
     this.routeGfx = this.add.graphics().setDepth(-70);
     this.controlRing = this.add.image(0, 0, 'control_ring').setDepth(-45).setScale(S);
@@ -170,7 +182,14 @@ export class GameScene extends Phaser.Scene {
     }
     for (const e of this.controller.consumeFx()) this.handleFx(e, sim);
 
-    sim.players.forEach((p, i) => this.views[i]?.sync(p, sim));
+    if (this.controller.matchLooks !== this.looks) this.applyLooks(this.controller.matchLooks, sim);
+    sim.players.forEach((p, i) => {
+      const v = this.views[i];
+      if (!v) return;
+      v.prefix = this.prefixes.get(`${p.team}|${p.look ?? ''}`) ?? this.prefixes.get(`${p.team}|`) ?? null;
+      v.flagKey = this.flagKeys[p.team] ?? null;
+      v.sync(p, sim);
+    });
     this.syncBall(sim);
     this.syncRings(sim);
     this.drawAim();
@@ -312,7 +331,7 @@ export class GameScene extends Phaser.Scene {
     if (flagHolder && sim.phase === 'dead') {
       const carrierTeam = flagHolder.team === 'home' ? 'away' : 'home';
       this.heldFlag
-        .setTexture(`flag_${carrierTeam}`)
+        .setTexture(this.flagKeys[carrierTeam] ?? `flag_${carrierTeam}`)
         .setVisible(true)
         .setPosition(flagHolder.pos.x * PX + flagHolder.facing * 3 * S, flagHolder.pos.y * PY - 34 * S)
         .setDepth(flagHolder.pos.y * PY + 2);
@@ -417,6 +436,41 @@ export class GameScene extends Phaser.Scene {
    * The camera always shows the whole field width (sideline to sideline) and
    * only pans left / right, following the action.
    */
+  /**
+   * Switches to a match's kits, player looks and stadium (or back to the plain
+   * exhibition look). Player looks load in the background; until a sheet is
+   * ready the player is drawn as the stand-in figure in the same kit.
+   */
+  private applyLooks(looks: MatchLooks | null, sim: Simulation): void {
+    this.looks = looks;
+    this.prefixes.clear();
+    this.flagKeys = {};
+    const redraw = (logoKey: string | null) => {
+      for (const o of this.fieldObjs) o.destroy();
+      this.fieldObjs = drawField(this, sim.field, looks ? { team: looks.venue, home: looks.home.team, away: looks.away.team, logoKey } : null);
+    };
+    redraw(null);
+    if (!looks) return;
+    for (const side of ['home', 'away'] as const) {
+      const { kit } = looks[side];
+      const other = looks[side === 'home' ? 'away' : 'home'].kit;
+      this.prefixes.set(`${side}|`, kitFigureTextures(this, kit, side, other.colors.flag));
+      this.flagKeys[side] = kitFlagTexture(this, kit);
+      const lib = looks.lib;
+      if (!lib) continue;
+      for (const p of sim.players)
+        if (p.team === side && p.look) {
+          const id = p.look;
+          void lookTextures(this, lib, id, kit).then((prefix) => {
+            if (prefix && this.looks === looks) this.prefixes.set(`${side}|${id}`, prefix);
+          });
+        }
+    }
+    void logoTexture(this, looks.venue).then((key) => {
+      if (key && this.looks === looks) redraw(key);
+    });
+  }
+
   private updateCamera(sim: Simulation, dt: number): void {
     const cam = this.cameras.main;
     const cfg = TUNING.camera;

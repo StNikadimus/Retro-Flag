@@ -1,8 +1,9 @@
 import { ATTR_KEYS, CAREER_CONFIG } from '../../src/game/career/config';
 import { overallFrom } from '../../src/game/career/pool';
 import { PLAYER_ANIMS, PLAYER_FRAME, PORTRAIT_SIZE, playerAssetPath, portraitAssetPath } from '../../src/game/render/assetManifest';
+import { KIT_SLOTS, TEAM_LIBRARY_PATH, lookSheetPath, sheetLayout, teamLogoPath, type LibKit, type TeamLibrary } from '../../src/game/looks/teamLibrary';
 import { joinStrip, pixels, pngBase64 } from './images';
-import { clampProportions, kitTeamOf, renderFlag, renderFrame, renderFrameData, renderPortrait, resolveAnim, resolveFrames, rosterKit, teamUniform, transformPoint } from './render';
+import { clampProportions, colorChoices, kitTeamOf, playerUniform, teamColorsUniform, renderFlag, renderFrame, renderFrameData, renderPortrait, resolveAnim, resolveFrames, rosterKit, teamUniform, transformPoint } from './render';
 import { rosterPlayers, rosterTeam } from './roster';
 import type { Player, Project, Roster, Team, Uniform } from './types';
 
@@ -228,6 +229,100 @@ export function buildPoolExport(p: Project): ExportFile[] {
     teams: p.teams.filter((t) => !t.unfinished).map((t) => ({ id: t.id, name: t.name, abbr: t.abbr, colors: t.colors })),
   };
   files.push({ path: 'assets/data/player_pool.json', group: 'Player Library', text: JSON.stringify(data, null, 2), usedByGame: true });
+  files.push(...buildTeamLibraryExport(p, players));
+  return files;
+}
+
+/**
+ * A player's look with the kit left in key colours, so the game can dress any
+ * player in any kit (one PNG per player, one row per animation).
+ */
+export function renderLookSheet(p: Project, pl: Player): { img: ImageData; frames: Record<string, number> } | null {
+  const template = p.templates.find((t) => t.id === pl.templateId);
+  if (!template) return null;
+  const kit = playerUniform(p, pl) ?? teamUniform(p, kitTeamOf(p, pl));
+  const key = p.settings.keyColors;
+  const keyKit: Uniform = {
+    id: 'key',
+    name: 'key colours',
+    kind: 'custom',
+    colors: {},
+    number: kit?.number ?? { show: true, style: 'small', offset: { x: 0, y: 0 } },
+    flags: { left: key.flag.base, right: key.flag.base, secondary: key.flag.base, style: 'solid', offset: { x: 0, y: 0 } },
+  };
+  const rows = sheetLayout();
+  const frames: Record<string, number> = {};
+  const cells: { y: number; w: number; imgs: ImageData[] }[] = [];
+  for (const row of rows) {
+    const a = resolveAnim(template, row.anim, pl);
+    const n = a ? resolveFrames(template, a, pl).frames.length : 0;
+    const imgs: ImageData[] = [];
+    for (let i = 0; i < n; i++) {
+      const f = renderFrame(p, { template, anim: row.anim, frame: i, player: pl, uniform: keyKit });
+      if (f) imgs.push(f);
+    }
+    frames[row.anim] = imgs.length;
+    cells.push({ y: row.y, w: row.w, imgs });
+  }
+  const W = Math.max(1, ...cells.map((c) => c.w * c.imgs.length));
+  const H = rows.length * PLAYER_FRAME.height;
+  const out = new ImageData(W, H);
+  for (const c of cells)
+    c.imgs.forEach((img, i) => {
+      // Bottom-centre each frame in its cell (frames are normally the cell size already).
+      const ox = i * c.w + Math.floor((c.w - img.width) / 2);
+      const oy = c.y + PLAYER_FRAME.height - img.height;
+      for (let y = 0; y < img.height; y++)
+        for (let x = 0; x < img.width; x++) {
+          const tx = ox + x;
+          const ty = oy + y;
+          if (tx < i * c.w || tx >= (i + 1) * c.w || ty < c.y || ty >= c.y + PLAYER_FRAME.height) continue;
+          const si = (y * img.width + x) * 4;
+          const di = (ty * W + tx) * 4;
+          for (let k = 0; k < 4; k++) out.data[di + k] = img.data[si + k];
+        }
+    });
+  return { img: out, frames };
+}
+
+function libKit(u: Uniform): LibKit {
+  const c = colorChoices(null, u);
+  const colors: LibKit['colors'] = {};
+  for (const slot of KIT_SLOTS) if (c[slot]) colors[slot] = c[slot];
+  return { id: u.id, name: u.name, kind: u.kind, colors };
+}
+
+/** Team Library for the game: kits, logos, stadiums and every player's look. */
+export function buildTeamLibraryExport(p: Project, players: Player[]): ExportFile[] {
+  const files: ExportFile[] = [];
+  const looks: TeamLibrary['looks'] = {};
+  for (const pl of players) {
+    const sheet = renderLookSheet(p, pl);
+    if (!sheet) continue;
+    looks[pl.id] = { sheet: lookSheetPath(pl.id), frames: sheet.frames };
+    files.push({ path: lookSheetPath(pl.id), group: 'Player Library', preview: sheet.img, base64: pngBase64(sheet.img), usedByGame: true });
+  }
+  const teams = p.teams
+    .filter((t) => !t.unfinished)
+    .map((t) => {
+      const logo = t.logo ? pixels(p, t.logo) : null;
+      if (logo) files.push({ path: teamLogoPath(t.id), group: 'Team logo', preview: logo, base64: pngBase64(logo), usedByGame: true });
+      const kits = t.uniformIds.map((id) => p.uniforms.find((u) => u.id === id)).filter((u): u is Uniform => !!u);
+      const all = kits.length ? kits : [teamColorsUniform(t)];
+      return {
+        id: t.id,
+        name: t.name,
+        shortName: t.shortName ?? null,
+        abbr: t.abbr,
+        colors: t.colors,
+        logo: logo ? teamLogoPath(t.id) : null,
+        stadium: t.stadium ?? null,
+        kits: all.map(libKit),
+        activeKit: all.some((u) => u.id === t.activeUniformId) ? t.activeUniformId : all[0].id,
+      };
+    });
+  const lib: TeamLibrary = { format: 'retro-flag-team-library', version: 1, keyColors: p.settings.keyColors, teams, looks };
+  files.push({ path: TEAM_LIBRARY_PATH, group: 'Player Library', text: JSON.stringify(lib, null, 2), usedByGame: true });
   return files;
 }
 

@@ -461,6 +461,7 @@ export function TeamBadge({ p, team, size = 96, shape }: { p: Project; team: Tea
 export function StadiumView({ team, width = 640 }: { team: Team; width?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const st = team.stadium ?? defaultStadium(team);
+  const logo = team.logo ? pixels(store.state.project, team.logo) : null;
   useEffect(() => {
     const cv = ref.current;
     if (!cv) return;
@@ -536,7 +537,15 @@ export function StadiumView({ team, width = 640 }: { team: Team; width?: number 
       }
     }
     // Midfield logo.
-    if (st.midfieldLogo) {
+    if (st.midfieldLogo && logo) {
+      // The team's own logo, fitted into a 26 px square at midfield.
+      const k = Math.min(26 / logo.width, 26 / logo.height);
+      const tmp = document.createElement('canvas');
+      tmp.width = logo.width;
+      tmp.height = logo.height;
+      tmp.getContext('2d')!.putImageData(logo, 0, 0);
+      c.drawImage(tmp, Math.round(W / 2 - (logo.width * k) / 2), Math.round(top + fh / 2 - (logo.height * k) / 2), logo.width * k, logo.height * k);
+    } else if (st.midfieldLogo) {
       const cx = W / 2;
       const cy = top + fh / 2;
       c.fillStyle = team.colors.primary;
@@ -552,7 +561,7 @@ export function StadiumView({ team, width = 640 }: { team: Team; width?: number 
       c.textBaseline = 'middle';
       c.fillText(team.abbr.slice(0, 3), cx, cy + 0.5);
     }
-  }, [st, team.colors, team.name, team.shortName, team.abbr]);
+  }, [st, team.colors, team.name, team.shortName, team.abbr, logo]);
   return <canvas ref={ref} className="cr-stadium" style={{ width, height: (width * 132) / 240 }} aria-label={`${st.name} preview`} />;
 }
 

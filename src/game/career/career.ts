@@ -137,7 +137,7 @@ export function simOffense(c: Career, pool: PlayerPool): { entries: RosterEntry<
     const p = findPlayer(pool, c.lineup[role]!)!;
     roleToId[role] = p.id;
     // A player in a spot he does not fit plays worse there.
-    return { role, number: p.number, name: fieldName(p), attrs: toSimAttributes(fittedValues(attrValues(p, c.progress[p.id]), fitFactor(roleFitIndex(p, role)))) };
+    return { role, look: p.id, number: p.number, name: fieldName(p), attrs: toSimAttributes(fittedValues(attrValues(p, c.progress[p.id]), fitFactor(roleFitIndex(p, role)))) };
   });
   return { entries, roleToId };
 }
@@ -261,7 +261,7 @@ export function libraryDefense(pool: PlayerPool | null | undefined, exclude: str
     const pick = [...free].sort((x, y) => Number(used.has(x.id)) - Number(used.has(y.id)) || score(y) - score(x))[0];
     used.add(pick.id);
     const v = fittedValues(Object.fromEntries(ATTR_KEYS.map((k) => [k, pick.attrs[k].cur])) as Record<AttrKey, number>, fitFactor(fitIndex(pick, fit)));
-    return { role: base.role, number: pick.number, name: fieldName(pick), attrs: toSimAttributes(v) };
+    return { role: base.role, look: pick.id, number: pick.number, name: fieldName(pick), attrs: toSimAttributes(v) };
   });
 }
 

@@ -17,6 +17,7 @@ import { BASE, CoachingReport, CoachPicker, CoachProfile, CoachStars, StaffScree
 import { CoachBust } from '../coach/CoachBust';
 import { emptyStaff, type Staff } from '../../game/career/coaching/coach';
 import { careerStaff, findCoach } from '../../game/career/coaching/staff';
+import { PreGame } from './PreGame';
 import { COACH_ROLE_NAMES, COACH_ROLES, coachName, type CoachRole } from '../../game/career/coaching/schema';
 
 /** Career mode: every screen from team setup to the season hub. The career stage decides which one shows. */
@@ -31,6 +32,7 @@ export function CareerApp() {
   else if (view.kind === 'player')
     body = <PlayerProfile career={career} pool={pool} id={view.id} back={() => careerStore.go(view.from === 'roster' ? { kind: 'roster' } : { kind: 'main' })} />;
   else if (view.kind === 'staff') body = <StaffScreen career={career} lib={s.coaches} back={() => careerStore.go({ kind: 'main' })} />;
+  else if (view.kind === 'pregame' && !career.pendingReport && !career.pendingUpgrades?.length) body = <PreGame career={career} pool={pool} />;
   else if (view.kind === 'coach') body = <CoachProfile career={career} lib={s.coaches} id={view.id} back={() => careerStore.go({ kind: 'staff' })} />;
   else body = <StageScreen career={career} pool={pool} />;
 
@@ -497,7 +499,7 @@ function SeasonHub({ career, pool }: { career: Career; pool: PlayerPool }) {
         <button className="mm-btn" onClick={() => careerStore.go({ kind: 'roster' })}>
           ROSTER
         </button>
-        <button className="mm-btn primary" disabled={!ok} onClick={() => careerStore.playMatch()}>
+        <button className="mm-btn primary" disabled={!ok} onClick={() => careerStore.preGame()}>
           PLAY ▶
         </button>
       </nav>
