@@ -9,6 +9,8 @@ export const TUNING = {
   player: {
     /** Speed the QB drifts forward at while holding the ball ("automatic forward running"). */
     qbPocketSpeed: 1.4,
+    /** Drawn QB movement (rollouts, bootlegs): his speed along the path, as a share of his top speed. */
+    qbPathSpeedFactor: 0.7,
     qbLateralSpeed: 4.8,
     /** QB stops automatically this far behind the line of scrimmage. */
     qbStopBeforeLos: 1.0,

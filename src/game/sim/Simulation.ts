@@ -59,6 +59,8 @@ export class Simulation {
   readonly rng: Rng;
   /** Receivers who forgot their route on this hard drawn play. */
   readonly lostIds: number[] = [];
+  /** Drawn plays: the QB's movement after the snap, followed while he holds the ball in the pocket. Null when there is none, it is done, or the user steers him. */
+  qbPath: { waypoints: Vec2[]; index: number } | null = null;
   readonly setup: PlaySetup;
   players: Player[] = [];
   ball: Ball;
@@ -526,6 +528,10 @@ export class Simulation {
     center.action = 'snap';
     center.actionTimer = this.t.pass.snapTime;
     qb.lateralTarget = qb.pos.y;
+    const qp = this.setup.playCall.qbPath;
+    this.qbPath = qp?.length
+      ? { waypoints: qp.map(([f, l]) => vec(clamp(qb.alignment.x + f * d, 1, this.field.length - 1), clamp(qb.alignment.y + l, 1, this.field.width - 1))), index: 0 }
+      : null;
     this.ball.state = 'snap';
     this.ball.elapsed = 0;
     this.ball.holderId = null;
@@ -547,6 +553,8 @@ export class Simulation {
   setLateralTarget(y: number): void {
     const p = this.controlled();
     if (!p || !this.isUserControllable(p) || this.handoff) return;
+    // Steering the QB yourself ends his drawn movement.
+    if (p.role === 'QB') this.qbPath = null;
     const W = this.field.width;
     p.lateralTarget = this.inPocketPhase() ? clamp(y, 1, W - 1) : clamp(y, -1.5, W + 1.5);
   }
@@ -1054,10 +1062,34 @@ export class Simulation {
     return p.id === this.pocketId && this.ball.holderId === p.id;
   }
 
+  /** The velocity the QB's drawn movement wants now, or null when he has none left (or no longer holds the ball in the pocket). */
+  qbPathVelocity(p: Player): Vec2 | null {
+    const path = this.qbPath;
+    if (!path || p.role !== 'QB' || p.team !== this.setup.offense) return null;
+    if (this.passThrown || this.handoff || (this.ball.state !== 'snap' && !this.isPocketPlayer(p))) {
+      this.qbPath = null;
+      return null;
+    }
+    while (path.index < path.waypoints.length && dist(p.pos, path.waypoints[path.index]) < 0.5) path.index++;
+    if (path.index >= path.waypoints.length) {
+      this.qbPath = null;
+      return null;
+    }
+    return scale(norm(sub(path.waypoints[path.index], p.pos)), p.attrs.speed * this.t.player.qbPathSpeedFactor);
+  }
+
   private controlUser(p: Player, dt: number): void {
     const t = this.t;
     const d = this.field.dir(p.team);
     const qbPre = this.isPocketPlayer(p);
+    // A drawn rollout or bootleg: the QB runs it until he throws, hands off, or you steer him.
+    const path = qbPre && p.role === 'QB' ? this.qbPathVelocity(p) : null;
+    if (path) {
+      p.dipping = false;
+      this.drive(p, path, p.attrs.speed, dt);
+      p.lateralTarget = p.pos.y;
+      return;
+    }
     p.dipping = this.dipHeld && (p.dipping ? this.energy > 0 : this.energy >= t.dip.minToStart);
 
     // Automatic forward running.

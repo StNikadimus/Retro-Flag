@@ -17,6 +17,7 @@ import {
   PlayDiagram,
   PlayField,
   removePoint,
+  removeQbPoint,
   ROLE_COLOR,
   ROLE_NAME,
   Stars,
@@ -54,6 +55,7 @@ export function PlayWizard() {
   const errors = issues.filter((i) => i.level === 'error');
   const nameError = errors.find((i) => /name|called|built-in/i.test(i.text));
   const special = play.kind === 'run' ? play.carrier : play.kind === 'doubleQb' ? play.qb2 : undefined;
+  const drawRole: OffenseRole = role ?? 'X';
   const routeRole: RouteRole = role && role !== 'QB' ? (role as RouteRole) : 'X';
   const unlock = unlockInfo(play, p.plays);
 
@@ -203,20 +205,28 @@ export function PlayWizard() {
         <WizardFrame
           {...common}
           heading="Draw the routes"
-          intro="Pick a player, then click the field to add points to his path. Drag a point to move it; right-click it to remove it. The QB has no route: he drops back to throw or hand off."
+          intro="Pick a player, then click the field to add points to his path. Drag a point to move it; right-click it to remove it. The QB can move too: draw a rollout or bootleg, or leave him in the pocket."
           onContinue={next}
           canContinue={errors.length === 0}
           controls={
             <>
               <Group title="Player">
                 <Choices
-                  cols={4}
-                  value={routeRole}
+                  cols={5}
+                  value={drawRole}
                   onChange={setRole}
-                  options={ROUTE_ROLES.map((r) => ({ value: r, label: r, sub: r === special ? (play.kind === 'run' ? 'Runner' : '2nd QB') : ROLE_NAME[r], art: <RoleDot r={r} /> }))}
+                  options={ALL_ROLES.map((r) => ({ value: r, label: r, sub: r === 'QB' ? 'Movement' : r === special ? (play.kind === 'run' ? 'Runner' : '2nd QB') : ROLE_NAME[r], art: <RoleDot r={r} /> }))}
                 />
               </Group>
-              {play.kind === 'run' && play.carrier === routeRole ? (
+              {drawRole === 'QB' ? (
+                <Group title="QB movement" hint="Optional">
+                  <p className="cr-intro">
+                    {play.qbPath?.length
+                      ? `He follows these ${play.qbPath.length} points after the snap while he holds the ball. He never crosses the line, and steering him in the game ends it.`
+                      : 'None yet: he stays in the pocket. Click the field to draw a rollout, bootleg or deeper drop.'}
+                  </p>
+                </Group>
+              ) : play.kind === 'run' && play.carrier === routeRole ? (
                 <Group title="Handoff" hint="The amber ring around the QB is where he can flick the ball">
                   <Labeled label="Handoff can happen from">
                     <select className="inp" value={String(play.routes[routeRole].meshAt ?? 0)} onChange={(e) => set((pl) => void (pl.routes[routeRole].meshAt = Number(e.target.value)))}>
@@ -240,11 +250,16 @@ export function PlayWizard() {
               )}
               <Group title="Edit">
                 <div className="btn-row">
-                  <button type="button" className="btn" onClick={() => removePoint(play.id, play.routes[routeRole].points.length, routeRole, play.routes[routeRole].points.length - 1)} disabled={play.routes[routeRole].points.length <= 1}>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => (drawRole === 'QB' ? play.qbPath?.length && removeQbPoint(play.id, play.qbPath.length - 1) : removePoint(play.id, play.routes[routeRole].points.length, routeRole, play.routes[routeRole].points.length - 1))}
+                    disabled={drawRole === 'QB' ? !play.qbPath?.length : play.routes[routeRole].points.length <= 1}
+                  >
                     <Icon name="undo" />
                     <span>Remove last point</span>
                   </button>
-                  <button type="button" className="btn" onClick={() => set((pl) => void (pl.routes[routeRole] = { points: [[4, 0]], after: 'sit' }))}>
+                  <button type="button" className="btn" onClick={() => set((pl) => void (drawRole === 'QB' ? delete pl.qbPath : (pl.routes[routeRole] = { points: [[4, 0]], after: 'sit' })))}>
                     <Icon name="trash" />
                     <span>Start over</span>
                   </button>

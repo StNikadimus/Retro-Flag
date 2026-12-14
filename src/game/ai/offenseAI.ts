@@ -342,7 +342,8 @@ const qbMind = new WeakMap<Simulation, { nextLook: number; throwAt: number }>();
  * it, otherwise throws to the most open receiver.
  */
 export function runAiQb(sim: Simulation, qb: Player, dt: number): void {
-  sim.drive(qb, vec(), qb.attrs.speed, dt);
+  // A drawn rollout or bootleg: he moves along it while he reads the play.
+  sim.drive(qb, sim.qbPathVelocity(qb) ?? vec(), qb.attrs.speed, dt);
   if (sim.ball.state !== 'held' || sim.ball.holderId !== qb.id || sim.handoff || sim.passThrown) return;
   let mind = qbMind.get(sim);
   if (!mind) {

@@ -41,6 +41,8 @@ export interface CustomPlay {
   qb2?: RouteRole;
   formation: Record<OffenseRole, [number, number]>;
   routes: Record<RouteRole, CustomRoute>;
+  /** Optional QB movement after the snap (rollout, bootleg, deeper drop): offsets from his start like a route. Empty: he stays in the pocket. */
+  qbPath?: [number, number][];
   /** How well it works against man and zone coverage, 0..1 (the OC uses these to call it). */
   vsMan: number;
   vsZone: number;
@@ -136,6 +138,7 @@ export function sanitizeCustomPlay(raw: unknown): CustomPlay | null {
     const after: RouteEnd = src?.after === 'sit' || src?.after === 'screen' ? src.after : 'continue';
     routes[role] = { points, after, ...(typeof src?.meshAt === 'number' ? { meshAt: clamp(Math.round(src.meshAt), 0, points.length - 1) } : {}) };
   }
+  const qbPath = Array.isArray(r.qbPath) ? r.qbPath.map(pt).filter((p): p is [number, number] => !!p).slice(0, DRAW.maxPoints) : [];
   return {
     id: r.id,
     name: (typeof r.name === 'string' ? r.name : '').trim().toUpperCase().slice(0, DRAW.nameMax) || 'UNNAMED PLAY',
@@ -145,6 +148,7 @@ export function sanitizeCustomPlay(raw: unknown): CustomPlay | null {
     ...(kind === 'doubleQb' && isRole(r.qb2) ? { qb2: r.qb2 } : {}),
     formation,
     routes,
+    ...(qbPath.length ? { qbPath } : {}),
     vsMan: num(r.vsMan, 0.6, 0, 1),
     vsZone: num(r.vsZone, 0.6, 0, 1),
     depth: r.depth === 'short' || r.depth === 'deep' ? r.depth : 'medium',
@@ -159,6 +163,12 @@ export function sanitizeCustomPlay(raw: unknown): CustomPlay | null {
 export function routePath(play: CustomPlay, role: RouteRole): [number, number][] {
   const [back, y] = play.formation[role];
   return [[-back, y], ...play.routes[role].points.map(([f, l]) => [f - back, y + l] as [number, number])];
+}
+
+/** The QB's drawn movement in drawing coordinates, starting at his spot (just the spot when he has none). */
+export function qbPathOf(play: CustomPlay): [number, number][] {
+  const [back, y] = play.formation.QB;
+  return [[-back, y], ...(play.qbPath ?? []).map(([f, l]) => [f - back, y + l] as [number, number])];
 }
 
 /** Distance from point p to the line segment a-b. */
@@ -207,13 +217,16 @@ export function checkCustomPlay(play: CustomPlay, all: CustomPlay[] = [], builtI
     if (!play.routes[role].points.length) err(`${role} has no route.`);
     if (path.some(([, y]) => y < lo || y > hi)) warn(`${role}'s route runs out of bounds; he will stop at the sideline.`);
   }
+  const qbPath = qbPathOf(play);
+  if (qbPath.slice(1).some(([f]) => f > -1)) warn('The QB may not cross the line of scrimmage: he stops a yard short of it.');
+  if (qbPath.some(([, y]) => y < lo || y > hi)) warn("The QB's path runs out of bounds; he stops at the sideline.");
   if (play.kind === 'run' && play.carrier) {
-    const qb = play.formation.QB;
     const path = routePath(play, play.carrier);
-    // Measured along the lines between points (he runs them), from where the handoff may start.
+    // Measured along the lines between points (he runs them), from where the handoff may start,
+    // to the QB's spot or any point of his own path.
     const from = clamp(play.routes[play.carrier].meshAt ?? 0, 0, path.length - 2);
     let closest = Infinity;
-    for (let i = from; i < path.length - 1; i++) closest = Math.min(closest, segmentDist([-qb[0], qb[1]], path[i], path[i + 1]));
+    for (const q of qbPath) for (let i = from; i < path.length - 1; i++) closest = Math.min(closest, segmentDist(q, path[i], path[i + 1]));
     if (closest > 3) warn(`${play.carrier}'s path never comes within 3 yards of the QB${from > 0 ? ` after point ${from}` : ''}, so the handoff will be late or missed.`);
   }
   if (play.kind === 'doubleQb' && play.qb2) {
@@ -243,6 +256,7 @@ export function toPlayCall(play: CustomPlay): PlayCall {
     ...(play.kind === 'run' && play.carrier ? { run: play.carrier } : {}),
     ...(play.kind === 'doubleQb' && play.qb2 ? { qb2: play.qb2 } : {}),
     formation: { ...play.formation },
+    ...(play.qbPath?.length ? { qbPath: play.qbPath.map(([f, l]) => [f, l] as [number, number]) } : {}),
     difficulty: play.difficulty,
     customId: play.id,
   };

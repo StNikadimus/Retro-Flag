@@ -129,6 +129,34 @@ describe('custom plays', () => {
     expect(checkCustomPlay(p).some((i) => i.text.includes('never comes within'))).toBe(true);
   });
 
+  it('the QB runs his drawn rollout, and steering him ends it', () => {
+    const p = play();
+    p.qbPath = [[-1, 8]];
+    expect(parsePlayLibrary({ format: PLAY_LIBRARY_FORMAT, plays: [p] })[0].qbPath).toEqual([[-1, 8]]);
+    installCustomPlays([p]);
+    const call = ALL_CALLS[ALL_CALLS.length - 1];
+    expect(call.qbPath).toEqual([[-1, 8]]);
+    for (const dir of [1, -1] as const) {
+      const s = sim(call, dir);
+      settle(s);
+      s.snap();
+      const qb = s.players.find((q) => q.team === 'home' && q.role === 'QB')!;
+      stepFor(s, 2.5, () => s.passThrown);
+      expect(qb.pos.y - qb.alignment.y).toBeGreaterThan(6.5);
+      expect((qb.pos.x - qb.alignment.x) * dir).toBeLessThan(0.2);
+    }
+    // Steering him yourself takes over.
+    const s = sim(call);
+    settle(s);
+    s.snap();
+    stepFor(s, 0.4);
+    s.nudgeLateral(-3);
+    expect(s.qbPath).toBeNull();
+    // A path over the line is flagged.
+    p.qbPath = [[6, 0]];
+    expect(checkCustomPlay(p).some((i) => i.text.includes('may not cross'))).toBe(true);
+  });
+
   it('only hard plays confuse players, and low awareness more', () => {
     expect(lostChance(1, 0)).toBe(0);
     expect(lostChance(5, 0.3)).toBeGreaterThan(lostChance(3, 0.3));

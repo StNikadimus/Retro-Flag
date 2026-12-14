@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { store } from '../core/store';
 import type { StudioPlay } from '../core/types';
 import { COACHING_CONFIG } from '../../src/game/career/coaching/config';
-import { ALL_ROLES, BUILT_IN_NAMES, checkCustomPlay, customUnlockLevel, DRAW, ROUTE_ROLES, routePath, type CustomPlay, type RouteEnd, type RouteRole } from '../../src/game/customPlays';
+import { ALL_ROLES, BUILT_IN_NAMES, checkCustomPlay, customUnlockLevel, DRAW, qbPathOf, ROUTE_ROLES, routePath, type CustomPlay, type RouteEnd, type RouteRole } from '../../src/game/customPlays';
 import { ALL_CALLS, type PlayKind } from '../../src/game/sim/playbook';
 import type { OffenseRole } from '../../src/game/sim/types';
 
@@ -60,6 +60,15 @@ export function applyKind(pl: CustomPlay, kind: PlayKind): void {
 export function mirrorPlay(pl: CustomPlay): void {
   for (const r of ALL_ROLES) pl.formation[r][1] = DRAW.width - pl.formation[r][1];
   for (const r of ROUTE_ROLES) pl.routes[r].points = pl.routes[r].points.map(([f, l]) => [f, -l]);
+  if (pl.qbPath) pl.qbPath = pl.qbPath.map(([f, l]) => [f, -l]);
+}
+
+/** Removes one point of the QB's movement (he may have none: then he stays in the pocket). */
+export function removeQbPoint(id: string, index: number): void {
+  updatePlay(id, (pl) => {
+    pl.qbPath?.splice(index, 1);
+    if (!pl.qbPath?.length) delete pl.qbPath;
+  });
 }
 
 /** Removes one route point (a route keeps at least one). */
@@ -82,9 +91,9 @@ export function unlockInfo(play: StudioPlay, plays: StudioPlay[]): { level: numb
 /** Where a role is after `t` seconds of the preview, running his drawn path. */
 function previewSpot(play: CustomPlay, role: OffenseRole, t: number): [number, number] {
   const [back, y] = play.formation[role];
-  if (role === 'QB') return [-back - Math.min(t, 1) * 1.5, y];
-  const path = routePath(play, role as RouteRole);
-  let d = t * (role === 'C' ? PREVIEW_SPEED * 0.85 : PREVIEW_SPEED);
+  if (role === 'QB' && !play.qbPath?.length) return [-back, y];
+  const path = role === 'QB' ? qbPathOf(play) : routePath(play, role as RouteRole);
+  let d = t * (role === 'C' ? PREVIEW_SPEED * 0.85 : role === 'QB' ? PREVIEW_SPEED * 0.7 : PREVIEW_SPEED);
   for (let i = 1; i < path.length; i++) {
     const [ax, ay] = path[i - 1];
     const [bx, by] = path[i];
@@ -95,7 +104,7 @@ function previewSpot(play: CustomPlay, role: OffenseRole, t: number): [number, n
   const end = path[path.length - 1];
   const prev = path[path.length - 2] ?? end;
   const isRunner = play.kind === 'run' && play.carrier === role;
-  if (play.routes[role as RouteRole].after !== 'continue' && !isRunner) return end;
+  if (role === 'QB' || (play.routes[role as RouteRole].after !== 'continue' && !isRunner)) return end;
   const seg = Math.hypot(end[0] - prev[0], end[1] - prev[1]) || 1;
   const dx = isRunner ? 1 : (end[0] - prev[0]) / seg;
   const dy = isRunner ? 0 : (end[1] - prev[1]) / seg;
@@ -135,6 +144,7 @@ export function PlayDiagram({ play, className = 'pm-mini' }: { play: CustomPlay;
       {ROUTE_ROLES.map((r) => (
         <polyline key={r} points={routePath(play, r).map((p) => p.join(',')).join(' ')} fill="none" stroke={ROLE_COLOR[r]} strokeWidth={0.6} strokeDasharray={play.carrier === r && play.kind === 'run' ? '1.2 0.8' : undefined} />
       ))}
+      {!!play.qbPath?.length && <polyline points={qbPathOf(play).map((p) => p.join(',')).join(' ')} fill="none" stroke={ROLE_COLOR.QB} strokeWidth={0.6} strokeDasharray="0.8 0.8" />}
       {ALL_ROLES.map((r) => (
         <circle key={r} cx={-play.formation[r][0]} cy={play.formation[r][1]} r={1.1} fill={ROLE_COLOR[r]} />
       ))}
@@ -149,7 +159,7 @@ export const Stars = ({ n }: { n: number }) => (
   </span>
 );
 
-type Drag = { kind: 'player'; role: OffenseRole } | { kind: 'point'; role: RouteRole; index: number };
+type Drag = { kind: 'player'; role: OffenseRole } | { kind: 'point'; role: RouteRole; index: number } | { kind: 'qb'; index: number };
 
 /**
  * The drawing field. `mode`: 'all' moves players and draws routes, 'formation'
@@ -185,10 +195,21 @@ export function PlayField({
   };
 
   const onFieldDown = (e: ReactPointerEvent<SVGElement>) => {
-    if (!canDraw || e.button !== 0 || !role || role === 'QB') return;
+    if (!canDraw || e.button !== 0 || !role) return;
     const at = toField(e);
     if (!at) return;
     const [back, y] = play.formation[role];
+    if (role === 'QB') {
+      const n = play.qbPath?.length ?? 0;
+      if (n >= DRAW.maxPoints) return store.notify(`The QB's path has at most ${DRAW.maxPoints} points.`, 'bad');
+      // He may not cross the line: points stop a yard short of it.
+      const fwd = Math.max(-DRAW.maxBack, Math.min(back - 1, snap(at[0], grid) + back));
+      const lat = snap(Math.max(DRAW.margin, Math.min(DRAW.width - DRAW.margin, at[1])), grid) - y;
+      set((pl) => void (pl.qbPath = [...(pl.qbPath ?? []), [fwd, lat]]));
+      drag.current = { kind: 'qb', index: n };
+      svgRef.current?.setPointerCapture(e.pointerId);
+      return;
+    }
     const pts = play.routes[role].points;
     if (pts.length >= DRAW.maxPoints) return store.notify(`A route has at most ${DRAW.maxPoints} points.`, 'bad');
     const fwd = Math.max(-DRAW.maxBack, Math.min(DRAW.maxForward, snap(at[0], grid) + back));
@@ -220,6 +241,10 @@ export function PlayField({
     if (d.kind === 'player') {
       const back = Math.max(0.3, Math.min(DRAW.maxBack, snap(-at[0], grid)));
       set((pl) => void (pl.formation[d.role] = [back, y]), `pm-move-${play.id}-${d.role}`);
+    } else if (d.kind === 'qb') {
+      const [back, y0] = play.formation.QB;
+      const fwd = Math.max(-DRAW.maxBack, Math.min(back - 1, snap(at[0], grid) + back));
+      set((pl) => void (pl.qbPath && (pl.qbPath[d.index] = [fwd, y - y0])), `pm-qb-${play.id}-${d.index}`);
     } else {
       const [back, y0] = play.formation[d.role];
       const fwd = Math.max(-DRAW.maxBack, Math.min(DRAW.maxForward, snap(at[0], grid) + back));
@@ -245,7 +270,7 @@ export function PlayField({
           </marker>
         ))}
       </defs>
-      <rect x={VIEW.x0} y={VIEW.y0} width={VIEW.x1 - VIEW.x0} height={VIEW.y1} className={`pm-turf ${canDraw && role && role !== 'QB' ? 'draw' : ''}`} onPointerDown={onFieldDown} />
+      <rect x={VIEW.x0} y={VIEW.y0} width={VIEW.x1 - VIEW.x0} height={VIEW.y1} className={`pm-turf ${canDraw && role ? 'draw' : ''}`} onPointerDown={onFieldDown} />
       {Array.from({ length: Math.floor((VIEW.x1 - VIEW.x0) / 5) + 1 }, (_, i) => VIEW.x0 + 2 + i * 5).map((x) => (
         <line key={x} x1={x} x2={x} y1={0} y2={VIEW.y1} className="pm-yard" />
       ))}
@@ -305,6 +330,36 @@ export function PlayField({
           </g>
         );
       })}
+
+      {(!!play.qbPath?.length || (canDraw && role === 'QB')) && (
+        <g opacity={mode === 'formation' ? 0.3 : role && role !== 'QB' ? 0.45 : 1}>
+          <polyline points={qbPathOf(play).map((q) => q.join(',')).join(' ')} fill="none" stroke={ROLE_COLOR.QB} strokeWidth={0.22} strokeDasharray="0.5 0.4" markerEnd={play.qbPath?.length ? 'url(#pm-arrow-QB)' : undefined} className="pm-route" />
+          {canDraw &&
+            role === 'QB' &&
+            qbPathOf(play)
+              .slice(1)
+              .map((q, i) => (
+                <circle
+                  key={i}
+                  cx={q[0]}
+                  cy={q[1]}
+                  r={0.55}
+                  className="pm-point"
+                  stroke={ROLE_COLOR.QB}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    drag.current = { kind: 'qb', index: i };
+                    svgRef.current?.setPointerCapture(e.pointerId);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    removeQbPoint(play.id, i);
+                  }}
+                />
+              ))}
+        </g>
+      )}
 
       {ALL_ROLES.map((r) => {
         const [x, y] = t !== null ? previewSpot(play, r, t) : [-play.formation[r][0], play.formation[r][1]];

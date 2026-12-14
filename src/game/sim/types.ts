@@ -181,6 +181,8 @@ export interface PlayCall {
   qb2?: 'X' | 'Y' | 'Z' | 'C';
   /** Alignment changes from the base formation, as [backward yards from LOS, y]. */
   formation?: Partial<Record<OffenseRole, [number, number]>>;
+  /** Plays drawn in the studio: the QB's movement after the snap, as [forward, down-the-screen] offsets from his spot. */
+  qbPath?: [number, number][];
   /** Plays drawn in the studio: 1 (easy) to 5 (hard). Receivers with low awareness may get lost on hard plays. */
   difficulty?: number;
   /** Plays drawn in the studio: the play's id in the play library. */

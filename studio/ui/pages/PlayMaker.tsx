@@ -19,6 +19,7 @@ import {
   PlayField,
   readyPlays,
   removePoint,
+  removeQbPoint,
   ROLE_COLOR,
   ROLE_NAME,
   Stars,
@@ -63,7 +64,10 @@ export function PlayMaker() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest('input, textarea, select')) return;
       if (e.key === 'Escape') setRole(null);
-      if ((e.key === 'Backspace' || e.key === 'Delete') && sel && role && role !== 'QB') {
+      if ((e.key === 'Backspace' || e.key === 'Delete') && sel && role === 'QB' && sel.qbPath?.length) {
+        e.preventDefault();
+        removeQbPoint(sel.id, sel.qbPath.length - 1);
+      } else if ((e.key === 'Backspace' || e.key === 'Delete') && sel && role && role !== 'QB') {
         e.preventDefault();
         removePoint(sel.id, sel.routes[role].points.length, role, sel.routes[role].points.length - 1);
       }
@@ -146,7 +150,7 @@ export function PlayMaker() {
                 {routeRole
                   ? `Drawing for ${ROLE_NAME[routeRole]}: click the field to add a point, drag points to move them, right-click a point to remove it. Drag any player to move his starting spot.`
                   : role === 'QB'
-                    ? 'The QB has no route: he drops back and throws (or hands off). Drag him to move his starting spot.'
+                    ? 'Drawing the QB movement after the snap (rollout, bootleg, deeper drop): click the field to add points. With no points he stays in the pocket. He never crosses the line. Drag him to move his starting spot.'
                     : 'Pick a player above or click one on the field to draw his route.'}
               </p>
               <PlayField play={sel} role={role} onRole={setRole} grid={grid} t={t} />
@@ -198,6 +202,24 @@ export function PlayMaker() {
                   : 'Nobody gets lost on it.'}
               </p>
             </Section>
+
+            {role === 'QB' && (
+              <Section title="QB movement">
+                <p className="hint">
+                  {sel.qbPath?.length
+                    ? `He follows these ${sel.qbPath.length} points after the snap while he holds the ball, then throws or hands off as usual. Steering him in the game ends it.`
+                    : 'None: he stays in the pocket. Click the field to draw a rollout, bootleg or deeper drop.'}
+                </p>
+                <div className="btn-row">
+                  <Button icon="undo" onClick={() => sel.qbPath?.length && removeQbPoint(sel.id, sel.qbPath.length - 1)} disabled={!sel.qbPath?.length}>
+                    Remove last point
+                  </Button>
+                  <Button icon="trash" onClick={() => set((pl) => void delete pl.qbPath)} disabled={!sel.qbPath?.length}>
+                    Clear movement
+                  </Button>
+                </div>
+              </Section>
+            )}
 
             {routeRole && (
               <Section title={`${ROLE_NAME[routeRole]}'s route`}>
