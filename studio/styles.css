@@ -2472,3 +2472,5 @@ canvas.mirror {
 .pm-turf.draw { cursor: crosshair; }
 .pm-field.view .pm-player, .pm-field.routes .pm-player { cursor: pointer; }
 .pm-field.view .pm-player { cursor: default; }
+.home-play { --tc: #5ab0ff; }
+.home-play-card { width: 96px; height: 66px; flex: none; border-radius: 4px; }

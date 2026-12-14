@@ -161,6 +161,14 @@ export function routePath(play: CustomPlay, role: RouteRole): [number, number][]
   return [[-back, y], ...play.routes[role].points.map(([f, l]) => [f - back, y + l] as [number, number])];
 }
 
+/** Distance from point p to the line segment a-b. */
+function segmentDist(p: [number, number], a: [number, number], b: [number, number]): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const k = dx || dy ? clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy), 0, 1) : 0;
+  return Math.hypot(p[0] - (a[0] + k * dx), p[1] - (a[1] + k * dy));
+}
+
 export interface PlayIssue {
   level: 'error' | 'warning';
   text: string;
@@ -202,8 +210,11 @@ export function checkCustomPlay(play: CustomPlay, all: CustomPlay[] = [], builtI
   if (play.kind === 'run' && play.carrier) {
     const qb = play.formation.QB;
     const path = routePath(play, play.carrier);
-    const closest = Math.min(...path.slice(1).map(([f, y]) => Math.hypot(f + qb[0], y - qb[1])));
-    if (closest > 3) warn(`${play.carrier}'s path never comes within 3 yards of the QB, so the handoff will be late or missed.`);
+    // Measured along the lines between points (he runs them), from where the handoff may start.
+    const from = clamp(play.routes[play.carrier].meshAt ?? 0, 0, path.length - 2);
+    let closest = Infinity;
+    for (let i = from; i < path.length - 1; i++) closest = Math.min(closest, segmentDist([-qb[0], qb[1]], path[i], path[i + 1]));
+    if (closest > 3) warn(`${play.carrier}'s path never comes within 3 yards of the QB${from > 0 ? ` after point ${from}` : ''}, so the handoff will be late or missed.`);
   }
   if (play.kind === 'doubleQb' && play.qb2) {
     const path = routePath(play, play.qb2);

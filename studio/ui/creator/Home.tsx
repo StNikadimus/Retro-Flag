@@ -8,10 +8,10 @@ import { Icon } from '../icons';
 import { confirmDialog } from '../kit';
 import { Sprite } from '../PixelCanvas';
 import { uid } from '../../core/images';
-import type { Coach } from '../../core/types';
+import type { Coach, StudioPlay } from '../../core/types';
 import { coachName, DEFAULT_LOOK } from '../../../src/game/career/coaching/schema';
 import { CoachBust } from '../../../src/ui/coach/CoachBust';
-import { PlayDiagram } from '../playField';
+import { freeName, KIND_LABEL, PlayDiagram, Stars } from '../playField';
 import { fromBuiltIn } from '../../../src/game/customPlays';
 import { ALL_CALLS } from '../../../src/game/sim/playbook';
 import { COACH_STEPS, openCoach, openPlay, PLAY_STEPS, startCoach, startPlay, Figure, KitTrio, openPlayer, openTeam, PLAYER_STEPS, startPlayer, startTeam, TEAM_STEPS, TeamBadge, teamKit, useKitModel } from './shared';
@@ -179,6 +179,26 @@ export function Home() {
         <section className="home-shelf">
           <div className="home-shelf-head">
             <h2>
+              Play Library <span>{plays.length}</span>
+            </h2>
+            <button type="button" className="btn quiet" onClick={() => store.setUi({ page: 'plays' })}>
+              Open Play Maker
+            </button>
+          </div>
+          {plays.length ? (
+            <div className="home-teams">
+              {plays.map((pl) => (
+                <PlayCard key={pl.id} play={pl} />
+              ))}
+            </div>
+          ) : (
+            <p className="home-empty">No plays yet. Create a play to add your own passes, handoffs and double QB plays to the game's playbook.</p>
+          )}
+        </section>
+
+        <section className="home-shelf">
+          <div className="home-shelf-head">
+            <h2>
               Coach Library <span>{coaches.length}</span>
             </h2>
           </div>
@@ -232,6 +252,35 @@ const SAMPLE_PLAY = fromBuiltIn(ALL_CALLS[3], 'sample');
 async function discardCoach(c: Coach) {
   if (!(await confirmDialog(`Discard "${coachName(c) || 'New coach'}"?`, 'This unfinished coach is deleted. You can undo this.', 'Discard', true))) return;
   store.update((d) => void (d.coaches = d.coaches.filter((x) => x.id !== c.id)));
+}
+
+function PlayCard({ play }: { play: StudioPlay }) {
+  const name = play.name || 'Unnamed play';
+  const del = async () => {
+    if (!(await confirmDialog(`Delete play "${name}"?`, 'It leaves the Play Library. The game drops it the next time you send plays to the game. You can undo this.', 'Delete play', true))) return;
+    store.update((d) => void (d.plays = d.plays.filter((x) => x.id !== play.id)));
+  };
+  const dup = () => {
+    const copy: StudioPlay = { ...structuredClone(play), id: uid('play_'), name: freeName(play.name, store.state.project.plays) };
+    store.update((d) => void d.plays.push(copy));
+    store.notify(`Copied ${name}`, 'good');
+  };
+  const special = play.kind === 'run' ? play.carrier : play.kind === 'doubleQb' ? play.qb2 : undefined;
+  return (
+    <div className="home-team home-play">
+      <button type="button" className="lib-open" onClick={() => openPlay(play)} aria-label={`Open ${name}`}>
+        <PlayDiagram play={play} className="home-play-card" />
+        <span className="home-team-text">
+          <strong>{name}</strong>
+          <span>
+            <Stars n={play.difficulty} /> {KIND_LABEL[play.kind]}
+          </span>
+          <span>{special ? `${play.kind === 'run' ? 'Runner' : '2nd QB'}: ${special}` : `${play.depth[0].toUpperCase()}${play.depth.slice(1)} pass`}</span>
+        </span>
+      </button>
+      <CardActions name={name} onEdit={() => openPlay(play, 0)} onDuplicate={dup} onDelete={() => void del()} />
+    </div>
+  );
 }
 
 function CoachCard({ coach }: { coach: Coach }) {

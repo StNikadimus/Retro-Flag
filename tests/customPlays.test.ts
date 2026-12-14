@@ -112,6 +112,23 @@ describe('custom plays', () => {
     expect(s.ball.holderId).toBe(y.id);
   });
 
+  it('a handoff path counts as close when the line between its points passes the QB', () => {
+    // Y starts low on the field and runs one long straight line across, right past the QB: no point near him.
+    const p = play({ kind: 'run', carrier: 'Y' });
+    p.formation.Y = [5, 6];
+    p.routes.Y = { points: [[0, 18]], after: 'continue', meshAt: 0 };
+    expect(checkCustomPlay(p).some((i) => i.text.includes('never comes within'))).toBe(false);
+    installCustomPlays([p]);
+    const s = sim(ALL_CALLS[ALL_CALLS.length - 1]);
+    settle(s);
+    s.snap();
+    stepFor(s, 5, () => s.drainEvents().some((e) => e.type === 'handoff'));
+    expect(s.ball.holderId).toBe(s.players.find((q) => q.team === 'home' && q.role === 'Y')!.id);
+    // A path that really stays far away still warns.
+    p.routes.Y = { points: [[-4, 0]], after: 'continue', meshAt: 0 };
+    expect(checkCustomPlay(p).some((i) => i.text.includes('never comes within'))).toBe(true);
+  });
+
   it('only hard plays confuse players, and low awareness more', () => {
     expect(lostChance(1, 0)).toBe(0);
     expect(lostChance(5, 0.3)).toBeGreaterThan(lostChance(3, 0.3));
