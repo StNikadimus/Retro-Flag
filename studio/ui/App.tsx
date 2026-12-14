@@ -20,6 +20,7 @@ import { Home } from './creator/Home';
 import { PlayerWizard } from './creator/PlayerWizard';
 import { TeamWizard } from './creator/TeamWizard';
 import { CoachWizard } from './creator/CoachWizard';
+import { PlayWizard } from './creator/PlayWizard';
 import { startCoach } from './creator/shared';
 
 const NAV: { page: Page; label: string; icon: string; key: string }[] = [
@@ -146,7 +147,7 @@ export function App() {
         if (k === 's') return e.preventDefault(), void saveVersion();
         return;
       }
-      if (['home', 'team-wizard', 'player-wizard'].includes(store.state.ui.page)) return;
+      if (['home', 'team-wizard', 'player-wizard', 'coach-wizard', 'play-wizard'].includes(store.state.ui.page)) return;
       if (e.altKey) {
         const n = NAV.find((x) => x.key === e.key);
         if (n) return e.preventDefault(), store.setUi({ page: n.page });
@@ -169,7 +170,7 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const creator = ui.page === 'home' || ui.page === 'team-wizard' || ui.page === 'player-wizard' || ui.page === 'coach-wizard';
+  const creator = ui.page === 'home' || ui.page === 'team-wizard' || ui.page === 'player-wizard' || ui.page === 'coach-wizard' || ui.page === 'play-wizard';
   const overlays = (
     <>
       {s.message && (
@@ -184,7 +185,7 @@ export function App() {
   if (creator)
     return (
       <div className="creator-root">
-        {ui.page === 'home' ? <Home /> : ui.page === 'team-wizard' ? <TeamWizard /> : ui.page === 'coach-wizard' ? <CoachWizard /> : <PlayerWizard />}
+        {ui.page === 'home' ? <Home /> : ui.page === 'team-wizard' ? <TeamWizard /> : ui.page === 'coach-wizard' ? <CoachWizard /> : ui.page === 'play-wizard' ? <PlayWizard /> : <PlayerWizard />}
         {overlays}
       </div>
     );

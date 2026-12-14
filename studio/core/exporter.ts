@@ -329,7 +329,8 @@ export function buildTeamLibraryExport(p: Project, players: Player[]): ExportFil
 
 /** Play Maker plays for the game's playbook (plays with errors stay out; an empty list removes every custom play). */
 export function buildPlayExport(p: Project): ExportFile[] {
-  const plays = p.plays.filter((pl) => !checkCustomPlay(pl, p.plays).some((i) => i.level === 'error'));
+  const finished = p.plays.filter((pl) => !pl.unfinished).map(({ unfinished: _, ...pl }) => pl);
+  const plays = finished.filter((pl) => !checkCustomPlay(pl, finished).some((i) => i.level === 'error'));
   const data = { format: PLAY_LIBRARY_FORMAT, version: 1, exportedAt: new Date().toISOString(), plays };
   return [{ path: PLAY_LIBRARY_PATH, group: 'Play library', text: JSON.stringify(data, null, 2), usedByGame: true }];
 }

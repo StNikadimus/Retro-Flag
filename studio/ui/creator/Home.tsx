@@ -11,7 +11,10 @@ import { uid } from '../../core/images';
 import type { Coach } from '../../core/types';
 import { coachName, DEFAULT_LOOK } from '../../../src/game/career/coaching/schema';
 import { CoachBust } from '../../../src/ui/coach/CoachBust';
-import { COACH_STEPS, openCoach, startCoach, Figure, KitTrio, openPlayer, openTeam, PLAYER_STEPS, startPlayer, startTeam, TEAM_STEPS, TeamBadge, teamKit, useKitModel } from './shared';
+import { PlayDiagram } from '../playField';
+import { fromBuiltIn } from '../../../src/game/customPlays';
+import { ALL_CALLS } from '../../../src/game/sim/playbook';
+import { COACH_STEPS, openCoach, openPlay, PLAY_STEPS, startCoach, startPlay, Figure, KitTrio, openPlayer, openTeam, PLAYER_STEPS, startPlayer, startTeam, TEAM_STEPS, TeamBadge, teamKit, useKitModel } from './shared';
 
 const SAVE_TEXT = { saved: 'All changes saved', saving: 'Saving…', unsaved: 'Saving soon…', offline: 'Saved in this browser only', error: 'Save failed' };
 
@@ -24,6 +27,8 @@ export function Home() {
   const openPlayers = p.players.filter((x) => x.unfinished);
   const coaches = p.coaches.filter((c) => !c.unfinished);
   const openCoaches = p.coaches.filter((c) => c.unfinished);
+  const plays = p.plays.filter((x) => !x.unfinished);
+  const openPlays = p.plays.filter((x) => x.unfinished);
   const showcase = teams[teams.length - 1] ?? null;
   const model = useKitModel(p);
   const hero = players[0] ?? model;
@@ -90,10 +95,19 @@ export function Home() {
               <span className="home-card-title">Create a coach</span>
               <span className="home-card-sub">A reusable coach for career mode: look, star rating, HC/OC/DC roles, playbooks and training specialties.</span>
             </button>
+            <button type="button" className="home-card play" onClick={() => startPlay()}>
+              <span className="home-card-art">
+                {(plays.length ? plays.slice(-3) : [SAMPLE_PLAY]).map((pl) => (
+                  <PlayDiagram key={pl.id} play={pl} className="home-play-diagram" />
+                ))}
+              </span>
+              <span className="home-card-title">Create a play</span>
+              <span className="home-card-sub">An offensive play for the game's playbook: pass, handoff or double QB. Line the players up, draw their routes and set how hard it is.</span>
+            </button>
           </div>
         </section>
 
-        {(openTeams.length > 0 || openPlayers.length > 0 || openCoaches.length > 0) && (
+        {(openTeams.length > 0 || openPlayers.length > 0 || openCoaches.length > 0 || openPlays.length > 0) && (
           <section className="home-shelf">
             <h2>Continue where you left off</h2>
             <div className="home-drafts">
@@ -121,6 +135,19 @@ export function Home() {
                   art={<CoachBust coach={c} size={44} placeholderOnly />}
                   onOpen={() => openCoach(c)}
                   onDiscard={() => void discardCoach(c)}
+                />
+              ))}
+              {openPlays.map((pl) => (
+                <ResumeCard
+                  key={pl.id}
+                  title={pl.name || 'New play'}
+                  kind="Play"
+                  step={pl.unfinished!.step}
+                  total={PLAY_STEPS.length}
+                  stepName={PLAY_STEPS[pl.unfinished!.step] ?? ''}
+                  art={<PlayDiagram play={pl} className="home-play-thumb" />}
+                  onOpen={() => openPlay(pl)}
+                  onDiscard={() => void discardPlay(pl.id, pl.name || 'New play')}
                 />
               ))}
               {openTeams.map((t) => (
@@ -193,6 +220,14 @@ const SAMPLE_COACHES: Pick<Coach, 'id' | 'presentation' | 'look' | 'portrait'>[]
   { id: 's2', presentation: 'male', portrait: null, look: { ...DEFAULT_LOOK, facialHair: 'beard', accessory: 'headset' } },
   { id: 's3', presentation: 'female', portrait: null, look: { ...DEFAULT_LOOK, skin: '#7a4a2c', hair: '#1b1410', hairStyle: 'long', outfit: '#2c4a2c', accessory: 'cap' } },
 ];
+
+async function discardPlay(id: string, name: string) {
+  if (!(await confirmDialog(`Discard "${name}"?`, 'This unfinished play is deleted. You can undo this.', 'Discard', true))) return;
+  store.update((d) => void (d.plays = d.plays.filter((x) => x.id !== id)));
+}
+
+/** Example drawing for the empty play card (not saved anywhere). */
+const SAMPLE_PLAY = fromBuiltIn(ALL_CALLS[3], 'sample');
 
 async function discardCoach(c: Coach) {
   if (!(await confirmDialog(`Discard "${coachName(c) || 'New coach'}"?`, 'This unfinished coach is deleted. You can undo this.', 'Discard', true))) return;

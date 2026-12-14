@@ -352,5 +352,8 @@ export interface Project {
   /** Coach Library: reusable coaches, never tied to a team or career. */
   coaches: Coach[];
   /** Play Maker: offensive plays drawn here, added to the game's playbook. */
-  plays: CustomPlay[];
+  plays: StudioPlay[];
 }
+
+/** A Play Maker play; `unfinished` while it is still in the play wizard (never exported). */
+export type StudioPlay = CustomPlay & { unfinished?: { step: number } };

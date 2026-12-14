@@ -4,7 +4,9 @@ import { darken, pixels, uid } from '../../core/images';
 import { frameCount, renderFlag, renderFrame, resolveAnim, teamColorsUniform } from '../../core/render';
 import { deletePlayers, deleteTeam } from '../../core/roster';
 import { store } from '../../core/store';
-import type { Coach, Player, Project, Stadium, Team, Uniform } from '../../core/types';
+import type { Coach, Player, Project, Stadium, StudioPlay, Team, Uniform } from '../../core/types';
+import { fromBuiltIn, newCustomPlay } from '../../../src/game/customPlays';
+import { BUILT_INS, freeName } from '../playField';
 import { newCoach } from '../pages/CoachLibrary';
 import { Icon } from '../icons';
 import { ColorInput, confirmDialog } from '../kit';
@@ -15,6 +17,7 @@ import { Sprite, usePlayback } from '../PixelCanvas';
 export const TEAM_STEPS = ['Identity', 'Home kit', 'Away kit', 'Alternate kit', 'Stadium', 'Review'];
 export const PLAYER_STEPS = ['Identity', 'Body', 'Hair', 'Uniform', 'Accessories', 'Attributes', 'Animations', 'Portrait', 'Review'];
 export const COACH_STEPS = ['Identity', 'Look', 'Rating', 'Roles & playbook', 'Personality', 'Specialties', 'Review'];
+export const PLAY_STEPS = ['Name & type', 'Formation', 'Routes', 'Difficulty', 'Coaching', 'Review'];
 
 export function defaultStadium(team: Pick<Team, 'name' | 'colors'>): Stadium {
   return {
@@ -47,6 +50,20 @@ export function openCoach(c: Coach, step?: number) {
   store.setUi({ page: 'coach-wizard', wizard: { kind: 'coach', id: c.id, step: step ?? c.unfinished?.step ?? COACH_STEPS.length - 1 }, coachId: c.id });
 }
 
+export function openPlay(pl: StudioPlay, step?: number) {
+  store.setUi({ page: 'play-wizard', wizard: { kind: 'play', id: pl.id, step: step ?? pl.unfinished?.step ?? PLAY_STEPS.length - 1 }, playId: pl.id });
+}
+
+/** Starts a new play in the Play Maker, optionally copied from a built-in play. */
+export function startPlay(fromName?: string) {
+  const plays = store.state.project.plays;
+  const call = fromName ? BUILT_INS.find((c) => c.name === fromName) : undefined;
+  const base = call ? fromBuiltIn(call, uid('play_')) : newCustomPlay(uid('play_'));
+  const pl: StudioPlay = { ...base, name: call ? freeName(base.name, plays) : '', unfinished: { step: 0 } };
+  store.update((d) => void d.plays.push(pl));
+  openPlay(pl, 0);
+}
+
 /** Starts a new coach in the Coach Library. Coaches belong to no team or career. */
 export function startCoach() {
   const c: Coach = { ...newCoach(store.state.project.coaches.length + 1), firstName: '', lastName: '', specialties: [], unfinished: { step: 0 } };
@@ -54,8 +71,10 @@ export function startCoach() {
   openCoach(c, 0);
 }
 
-const wizardItem = (d: Project, w: { kind: 'team' | 'player' | 'coach'; id: string }) =>
-  w.kind === 'team' ? d.teams.find((t) => t.id === w.id) : w.kind === 'coach' ? d.coaches.find((c) => c.id === w.id) : d.players.find((pl) => pl.id === w.id);
+const wizardItem = (d: Project, w: { kind: 'team' | 'player' | 'coach' | 'play'; id: string }) =>
+  w.kind === 'play'
+    ? d.plays.find((x) => x.id === w.id)
+    : w.kind === 'team' ? d.teams.find((t) => t.id === w.id) : w.kind === 'coach' ? d.coaches.find((c) => c.id === w.id) : d.players.find((pl) => pl.id === w.id);
 
 /** Moves the open wizard to a step; unfinished items remember it so they resume there. */
 export function goStep(step: number) {
@@ -122,6 +141,13 @@ export async function cancelWizard(p: Project) {
     if (!c?.unfinished) return goHome();
     if (!(await confirmDialog('Discard this coach?', 'The unfinished coach is deleted. To keep it for later, use Finish later instead.', 'Discard coach', true))) return;
     store.update((d) => void (d.coaches = d.coaches.filter((x) => x.id !== c.id)));
+    return goHome();
+  }
+  if (w.kind === 'play') {
+    const pl = p.plays.find((x) => x.id === w.id);
+    if (!pl?.unfinished) return goHome();
+    if (!(await confirmDialog('Discard this play?', 'The unfinished play is deleted. To keep it for later, use Finish later instead.', 'Discard play', true))) return;
+    store.update((d) => void (d.plays = d.plays.filter((x) => x.id !== pl.id)));
     return goHome();
   }
   const pl = p.players.find((x) => x.id === w.id);

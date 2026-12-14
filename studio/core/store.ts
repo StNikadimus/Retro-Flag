@@ -9,6 +9,7 @@ export type Page =
   | 'team-wizard'
   | 'player-wizard'
   | 'coach-wizard'
+  | 'play-wizard'
   | 'character'
   | 'animation'
   | 'uniform'
@@ -29,7 +30,7 @@ export type Backdrop = 'checker' | 'turf' | 'dark' | 'light' | 'team';
 export interface UiState {
   page: Page;
   /** The team or player open in a wizard, and the step shown. */
-  wizard: { kind: 'team' | 'player' | 'coach'; id: string; step: number } | null;
+  wizard: { kind: 'team' | 'player' | 'coach' | 'play'; id: string; step: number } | null;
   templateId: string | null;
   anim: string;
   frame: number;

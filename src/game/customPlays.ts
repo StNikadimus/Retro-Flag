@@ -91,8 +91,11 @@ const pt = (v: unknown): [number, number] | null => (Array.isArray(v) && v.lengt
 const isRole = (v: unknown): v is RouteRole => typeof v === 'string' && (ROUTE_ROLES as string[]).includes(v);
 
 /** A fresh play: the base formation and a short route for everyone. */
+/** The game's base formation, as a fresh copy. */
+export const standardFormation = (): CustomPlay['formation'] => Object.fromEntries(ALL_ROLES.map((r) => [r, [...OFFENSE_FORMATION[r]] as [number, number]])) as CustomPlay['formation'];
+
 export function newCustomPlay(id: string, name = 'NEW PLAY'): CustomPlay {
-  const formation = Object.fromEntries(ALL_ROLES.map((r) => [r, [...OFFENSE_FORMATION[r]] as [number, number]])) as CustomPlay['formation'];
+  const formation = standardFormation();
   return {
     id,
     name,

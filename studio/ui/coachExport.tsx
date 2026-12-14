@@ -45,7 +45,7 @@ export function sendPlaysToGame(): Promise<boolean> {
   const p = store.state.project;
   const files = buildPlayExport(p);
   const count = (JSON.parse(files[0].text ?? '{}') as { plays?: unknown[] }).plays?.length ?? 0;
-  const skipped = p.plays.length - count;
+  const skipped = p.plays.filter((pl) => !pl.unfinished).length - count;
   const note = skipped ? ` ${skipped} with problems stayed out.` : '';
   return sendFilesToGame(files, 'play library', `replaced with your ${count} plays`, `${count} plays sent to the game. Reload the game to use them.${note}`);
 }
